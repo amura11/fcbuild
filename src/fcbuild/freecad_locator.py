@@ -1,0 +1,64 @@
+"""Find a FreeCADCmd executable and read its version (orchestrator side)."""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+ENV_VAR = "FCBUILD_FREECAD"
+PATH_NAMES = ("FreeCADCmd", "freecadcmd")
+KNOWN_LOCATIONS = (
+    Path("/opt/freecad/usr/bin/FreeCADCmd"),
+    Path("/usr/local/bin/FreeCADCmd"),
+    Path("/usr/bin/FreeCADCmd"),
+    Path("/Applications/FreeCAD.app/Contents/Resources/bin/FreeCADCmd"),
+    Path("C:/Program Files/FreeCAD 1.0/bin/FreeCADCmd.exe"),
+)
+
+
+class FreeCADNotFoundError(RuntimeError):
+    """No usable FreeCADCmd could be located."""
+
+
+@dataclass(frozen=True)
+class FreeCADInstall:
+    executable: Path
+    version: str
+    source: str  # how it was found: "flag", "env", "path" or "known location"
+
+
+def locate_freecad(explicit: str | Path | None = None) -> FreeCADInstall:
+    """Resolve FreeCADCmd: explicit flag, then FCBUILD_FREECAD, then PATH, then known paths."""
+    candidates: list[tuple[str, Path]] = []
+    if explicit is not None:
+        candidates.append(("flag", Path(explicit)))
+    env_value = os.environ.get(ENV_VAR)
+    if env_value:
+        candidates.append(("env", Path(env_value)))
+    for name in PATH_NAMES:
+        found = shutil.which(name)
+        if found:
+            candidates.append(("path", Path(found)))
+    candidates.extend(("known location", path) for path in KNOWN_LOCATIONS)
+
+    for source, path in candidates:
+        if path.is_file() and os.access(path, os.X_OK):
+            return FreeCADInstall(path, read_version(path), source)
+    raise FreeCADNotFoundError(
+        f"FreeCADCmd not found. Use --freecad, set {ENV_VAR}, or put it on PATH."
+    )
+
+
+def read_version(executable: Path) -> str:
+    """Return the version string such as '1.1.4' from `FreeCADCmd --version`."""
+    completed = subprocess.run(
+        [str(executable), "--version"], capture_output=True, text=True, timeout=60, check=False
+    )
+    match = re.search(r"FreeCAD\s+(\d+\.\d+(?:\.\d+)?)", completed.stdout + completed.stderr)
+    if match is None:
+        raise FreeCADNotFoundError(f"Could not read a version from {executable}")
+    return match.group(1)
