@@ -7,13 +7,21 @@ name = "fcbuild"
 version = "0.0.1"
 description = "Declarative build tool for FreeCAD models"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "fastjsonschema>=2.22.3",
+    "pyyaml>=6.0.4",
+]
 
 [project.scripts]
 fcbuild = "fcbuild.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "mypy>=1.10", "ruff>=0.5"]
+dev = [
+    "pytest>=8",
+    "mypy>=1.10",
+    "ruff>=0.5",
+    "types-pyyaml>=6.0.12.20261122",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fcbuild"]
@@ -30,5 +38,5 @@ testpaths = ["tests"]
 
 [[tool.mypy.overrides]]
 # FreeCAD's modules only exist inside FreeCADCmd and ship no stubs.
-module = ["FreeCAD", "Import", "Mesh", "MeshPart"]
+module = ["FreeCAD", "Import", "Mesh", "MeshPart", "fastjsonschema"]
 ignore_missing_imports = true

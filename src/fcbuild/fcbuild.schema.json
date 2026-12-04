@@ -1,0 +1,286 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "fcbuild configuration",
+  "type": "object",
+  "required": [
+    "version",
+    "builds"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Config format version."
+    },
+    "requires": {
+      "$ref": "#/definitions/requires"
+    },
+    "defaults": {
+      "$ref": "#/definitions/defaults"
+    },
+    "builds": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/build"
+      },
+      "description": "Named builds; each works on exactly one source file."
+    }
+  },
+  "definitions": {
+    "scalar": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ]
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fcbuild": {
+          "type": "string",
+          "description": "Version range, e.g. \">=0.3,<0.4\""
+        },
+        "freecad": {
+          "type": "string",
+          "description": "Version range, e.g. \">=1.0,<1.2\""
+        }
+      }
+    },
+    "emptyOptions": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "stlOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "linear_deflection": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "angular_deflection": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "formatOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "step": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "stl": {
+          "$ref": "#/definitions/stlOptions"
+        },
+        "3mf": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "brep": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "iges": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "obj": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "fcstd": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "pdf": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "png": {
+          "$ref": "#/definitions/emptyOptions"
+        }
+      },
+      "description": "Per-format options, keyed by format name."
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "output_dir": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "formats": {
+          "$ref": "#/definitions/formatOptions"
+        }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "extends": {
+          "type": "string",
+          "description": "Another variant of this build to start from."
+        }
+      },
+      "patternProperties": {
+        "^[^.]+\\.[^.]+$": {
+          "$ref": "#/definitions/scalar"
+        }
+      },
+      "description": "Parameter overrides keyed by Object.Property."
+    },
+    "output": {
+      "type": "object",
+      "required": [
+        "formats"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Objects to export (by Label, then Name)."
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "TechDraw pages to export (pdf only)."
+        },
+        "formats": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "step",
+              "stl",
+              "3mf",
+              "brep",
+              "iges",
+              "obj",
+              "fcstd",
+              "pdf",
+              "png"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "filename": {
+          "type": "string"
+        },
+        "output_dir": {
+          "type": "string"
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Restrict this output to these variants."
+        },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "solids": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "step": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "stl": {
+          "$ref": "#/definitions/stlOptions"
+        },
+        "3mf": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "brep": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "iges": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "obj": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "fcstd": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "pdf": {
+          "$ref": "#/definitions/emptyOptions"
+        },
+        "png": {
+          "$ref": "#/definitions/emptyOptions"
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "required": [
+        "source",
+        "outputs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variants": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/variant"
+          }
+        },
+        "outputs": {
+          "oneOf": [
+            {
+              "$ref": "#/definitions/output"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/output"
+              }
+            }
+          ]
+        },
+        "output_dir": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "formats": {
+          "$ref": "#/definitions/formatOptions"
+        }
+      }
+    }
+  }
+}

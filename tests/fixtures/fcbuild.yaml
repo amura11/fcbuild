@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../../src/fcbuild/fcbuild.schema.json
+version: 1
+
+defaults:
+  output_dir: build/{build}/{variant}
+  formats:
+    stl:
+      linear_deflection: 0.05
+      angular_deflection: 0.3
+
+builds:
+  enclosure:
+    source: cad/enclosure.FCStd
+    variants:
+      small:
+        Spreadsheet.Width: 80
+        Params.WallThickness: 2.0
+      large:
+        Spreadsheet.Width: 120
+      large-thick:
+        extends: large
+        Params.WallThickness: 3.0
+    outputs:
+      objects: [Body, Lid]
+      formats: [step, stl, 3mf]
+      filename: "{object}-{variant}.{ext}"
+
+  enclosure-drawings:
+    source: cad/enclosure.FCStd
+    variants:
+      large:
+        Spreadsheet.Width: 120
+    outputs:
+      pages: [Page]
+      formats: [pdf]
+
+  bracket:
+    source: cad/bracket.FCStd
+    outputs:
+      - objects: [Bracket]
+        formats: [step]
+      - objects: [Bracket]
+        formats: [stl]
+        stl: { linear_deflection: 0.01 }
