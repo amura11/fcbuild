@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../../../src/fcbuild/fcbuild.schema.json
+version: 1
+
+builds:
+  box:
+    source: ../sample.FCStd
+    variants:
+      small:
+        Spreadsheet.Width: 30
+        Params.WallThickness: "1.5 mm"
+      large:
+        Spreadsheet.Width: "80 mm"
+      large-thick:
+        extends: large
+        Params.WallThickness: 3
+    outputs:
+      objects: [Body, Lid]
+      formats: [step, stl, 3mf, brep, iges, obj]
+      expect: {solids: 1}
+      filename: "{object}.{ext}"

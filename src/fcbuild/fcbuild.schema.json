@@ -56,20 +56,6 @@
       "type": "object",
       "additionalProperties": false
     },
-    "stlOptions": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "linear_deflection": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "angular_deflection": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        }
-      }
-    },
     "formatOptions": {
       "type": "object",
       "additionalProperties": false,
@@ -78,10 +64,10 @@
           "$ref": "#/definitions/emptyOptions"
         },
         "stl": {
-          "$ref": "#/definitions/stlOptions"
+          "$ref": "#/definitions/meshOptions"
         },
         "3mf": {
-          "$ref": "#/definitions/emptyOptions"
+          "$ref": "#/definitions/meshOptions"
         },
         "brep": {
           "$ref": "#/definitions/emptyOptions"
@@ -90,7 +76,7 @@
           "$ref": "#/definitions/emptyOptions"
         },
         "obj": {
-          "$ref": "#/definitions/emptyOptions"
+          "$ref": "#/definitions/meshOptions"
         },
         "fcstd": {
           "$ref": "#/definitions/emptyOptions"
@@ -210,10 +196,10 @@
           "$ref": "#/definitions/emptyOptions"
         },
         "stl": {
-          "$ref": "#/definitions/stlOptions"
+          "$ref": "#/definitions/meshOptions"
         },
         "3mf": {
-          "$ref": "#/definitions/emptyOptions"
+          "$ref": "#/definitions/meshOptions"
         },
         "brep": {
           "$ref": "#/definitions/emptyOptions"
@@ -222,7 +208,7 @@
           "$ref": "#/definitions/emptyOptions"
         },
         "obj": {
-          "$ref": "#/definitions/emptyOptions"
+          "$ref": "#/definitions/meshOptions"
         },
         "fcstd": {
           "$ref": "#/definitions/emptyOptions"
@@ -281,6 +267,21 @@
           "$ref": "#/definitions/formatOptions"
         }
       }
+    },
+    "meshOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "linear_deflection": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "angular_deflection": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "description": "Tessellation settings (millimetres / radians)."
     }
   }
 }
