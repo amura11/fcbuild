@@ -1,0 +1,73 @@
+{
+  "name": "fcbuild (Python / FreeCAD)",
+
+  // FreeCAD is large, so it is baked into the image instead of installed on every create.
+  "build": {
+    "dockerfile": "Dockerfile",
+    "args": {
+      "FREECAD_VERSION": "1.1.4",
+      "FREECAD_PYTAG": "py311"
+    }
+  },
+
+  "features": {
+    "ghcr.io/devcontainers/features/git:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    // Task runner for the verb:noun commands in Taskfile.yml.
+    "ghcr.io/devcontainers-extra/features/go-task:1": {}
+  },
+
+  // Tokens come from the host environment so nothing is mounted across OSes.
+  //   GH_TOKEN:                  `gh auth token`
+  //   CLAUDE_CODE_OAUTH_TOKEN:   `claude setup-token`
+  // Set them in your shell profile / system env BEFORE launching VS Code.
+  "remoteEnv": {
+    "GH_TOKEN": "${localEnv:GH_TOKEN}",
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
+    "CLAUDE_CODE_OAUTH_TOKEN": "${localEnv:CLAUDE_CODE_OAUTH_TOKEN}",
+    // fcbuild's own FreeCAD discovery reads this (see the design doc, "Usage modes").
+    "FCBUILD_FREECAD": "/usr/local/bin/freecadcmd",
+    // Keep uv's virtualenv in the workspace so VS Code finds the interpreter.
+    "UV_PROJECT_ENVIRONMENT": ".venv",
+    "UV_LINK_MODE": "copy"
+  },
+
+  // Persists Claude Code config/login across container rebuilds.
+  // ${devcontainerId} is unique per container, so no per-project slug is needed.
+  "mounts": [
+    "source=claude-config-${devcontainerId},target=/home/vscode/.claude,type=volume"
+  ],
+
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+
+  // Docker creates the volume mount point root-owned; hand it to vscode so Claude Code can save history.
+  "postStartCommand": "sudo chown -R vscode:vscode /home/vscode/.claude",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "charliermarsh.ruff",
+        // fcbuild.yaml is validated against a JSON Schema; this gives autocomplete and inline errors.
+        "redhat.vscode-yaml",
+        "tamasfe.even-better-toml",
+        "Anthropic.claude-code",
+        "streetsidesoftware.code-spell-checker"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+        "python.analysis.typeCheckingMode": "strict",
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff",
+          "editor.codeActionsOnSave": {
+            "source.organizeImports": "explicit"
+          }
+        }
+      }
+    }
+  },
+
+  "remoteUser": "vscode"
+}
