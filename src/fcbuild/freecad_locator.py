@@ -33,18 +33,18 @@ class FreeCADInstall:
 
 def locate_freecad(explicit: str | Path | None = None) -> FreeCADInstall:
     """Resolve FreeCADCmd: explicit flag, then FCBUILD_FREECAD, then PATH, then known paths."""
-    candidates: list[tuple[str, Path]] = []
-    if explicit is not None:
-        candidates.append(("flag", Path(explicit)))
-    env_value = os.environ.get(ENV_VAR)
-    if env_value:
-        candidates.append(("env", Path(env_value)))
-    for name in PATH_NAMES:
-        found = shutil.which(name)
-        if found:
-            candidates.append(("path", Path(found)))
-    candidates.extend(("known location", path) for path in KNOWN_LOCATIONS)
+    # A path the user named explicitly (flag or env var) must work: silently using some other
+    # install would be a surprise. Only the automatic search falls through.
+    for source, named in (("flag", explicit), ("env", os.environ.get(ENV_VAR) or None)):
+        if named is not None:
+            path = Path(named)
+            if not (path.is_file() and os.access(path, os.X_OK)):
+                where = "--freecad" if source == "flag" else ENV_VAR
+                raise FreeCADNotFoundError(f"{where} points to {path}, which is not an executable file")
+            return FreeCADInstall(path, read_version(path), source)
 
+    candidates = [("path", Path(found)) for name in PATH_NAMES if (found := shutil.which(name))]
+    candidates.extend(("known location", path) for path in KNOWN_LOCATIONS)
     for source, path in candidates:
         if path.is_file() and os.access(path, os.X_OK):
             return FreeCADInstall(path, read_version(path), source)

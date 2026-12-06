@@ -42,7 +42,9 @@ def _is_constant_quantity(text: str) -> bool:
     return True
 
 
-def _set_spreadsheet_alias(sheet: Any, path: str, alias: str, value: Any, warnings: list[str]) -> None:
+def _set_spreadsheet_alias(
+    sheet: Any, path: str, alias: str, value: Any, warnings: list[str], dry_run: bool
+) -> None:
     cell = sheet.getCellFromAlias(alias)
     if cell is None:
         known = sorted(sheet.getAlias(used) for used in sheet.getUsedCells() if sheet.getAlias(used))
@@ -52,11 +54,11 @@ def _set_spreadsheet_alias(sheet: Any, path: str, alias: str, value: Any, warnin
     existing = sheet.getContents(cell)
     if existing.startswith("=") and not _is_constant_quantity(existing[1:]):
         warnings.append(f"{path}: alias holds the formula '{existing}', which this override replaces")
-    text = ("1" if value else "0") if isinstance(value, bool) else str(value)
-    sheet.set(cell, text)
+    if not dry_run:
+        sheet.set(cell, ("1" if value else "0") if isinstance(value, bool) else str(value))
 
 
-def _set_property(obj: Any, path: str, name: str, value: Any) -> None:
+def _set_property(obj: Any, path: str, name: str, value: Any, dry_run: bool) -> None:
     import FreeCAD
 
     if name not in obj.PropertiesList:
@@ -69,15 +71,25 @@ def _set_property(obj: Any, path: str, name: str, value: Any) -> None:
                 f"{path} is bound to the expression '{expression}', so an override would be "
                 "overwritten on recompute"
             )
-    if isinstance(getattr(obj, name), FreeCAD.Units.Quantity) and isinstance(value, str):
+    original = getattr(obj, name)
+    if isinstance(original, FreeCAD.Units.Quantity) and isinstance(value, str):
         value = FreeCAD.Units.Quantity(value)  # "80 mm", "15 deg" go through FreeCAD's parser
     setattr(obj, name, value)
+    if dry_run:  # the assignment was only a type/unit check: put the old value back
+        try:
+            setattr(obj, name, original)
+        except Exception:  # noqa: BLE001, S110 - the document is discarded unsaved anyway
+            pass
 
 
-def apply_parameters(doc: Any, parameters: dict[str, Any]) -> tuple[list[str], list[str]]:
+def apply_parameters(
+    doc: Any, parameters: dict[str, Any], dry_run: bool = False
+) -> tuple[list[str], list[str]]:
     """Apply every parameter, collecting all problems rather than stopping at the first.
 
-    Returns (errors, warnings). The caller recomputes afterwards.
+    With `dry_run` nothing is changed (properties are set and restored, cells are not touched):
+    it only checks that each override would be accepted. Returns (errors, warnings). The caller
+    recomputes afterwards.
     """
     errors: list[str] = []
     warnings: list[str] = []
@@ -86,9 +98,9 @@ def apply_parameters(doc: Any, parameters: dict[str, Any]) -> tuple[list[str], l
         try:
             obj = resolve_object(doc, reference)
             if obj.TypeId == SHEET_TYPE:
-                _set_spreadsheet_alias(obj, path, name, value, warnings)
+                _set_spreadsheet_alias(obj, path, name, value, warnings, dry_run)
             else:
-                _set_property(obj, path, name, value)
+                _set_property(obj, path, name, value, dry_run)
         except LookupFailure as failure:
             errors.append(f"{path}: {failure}")
         except Exception as error:  # noqa: BLE001 - FreeCAD raises TypeError, ArithmeticError, ...

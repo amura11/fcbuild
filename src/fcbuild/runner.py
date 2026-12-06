@@ -10,7 +10,7 @@ import json
 import os
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -62,6 +62,7 @@ def run_plan(
 def build_request(source: Path, jobs: Sequence[Job], result_path: Path) -> protocol.JobRequest:
     return {
         "protocol": protocol.PROTOCOL_VERSION,
+        "mode": protocol.MODE_BUILD,
         "source": str(source),
         "result_path": str(result_path),
         "variants": [
@@ -85,18 +86,30 @@ def build_request(source: Path, jobs: Sequence[Job], result_path: Path) -> proto
     }
 
 
-def run_source(
-    freecad: FreeCADInstall, source: Path, jobs: Sequence[Job], timeout_seconds: float = 600
-) -> SourceOutcome:
+@dataclass(frozen=True)
+class WorkerRun:
+    """The raw result of one worker process."""
+
+    events: list[dict[str, Any]]
+    log: str  # the worker's stdout + stderr, for diagnosing failures
+    failure: str | None  # why it stopped early (crash, timeout), or None if it finished
+    freecad_version: str | None
+
+
+def execute_worker(
+    freecad: FreeCADInstall, request: Mapping[str, Any], timeout_seconds: float
+) -> WorkerRun:
+    """Run one worker with `request` (plus a result path) and read back what it reported."""
     with tempfile.TemporaryDirectory(prefix="fcbuild-") as work_dir_name:
         work_dir = Path(work_dir_name)
         result_path = work_dir / "result.jsonl"
         job_path = work_dir / "job.json"
-        job_path.write_text(json.dumps(build_request(source, jobs, result_path)), encoding="utf-8")
+        job_path.write_text(json.dumps({**request, "result_path": str(result_path)}),
+                            encoding="utf-8")
         entry_script = _stage_worker(work_dir)
 
-        failure: str | None = None
         log = ""
+        failure: str | None
         try:
             completed = subprocess.run(
                 [str(freecad.executable), str(entry_script)],
@@ -110,16 +123,69 @@ def run_source(
             failure = f"worker timed out after {timeout_seconds:g}s"
 
         events = _read_events(result_path)
-        done = any(event.get("event") == protocol.EVENT_DONE for event in events)
+        if any(event.get("event") == protocol.EVENT_DONE for event in events):
+            failure = None
         version = next(
             (event["freecad_version"] for event in events
              if event.get("event") == protocol.EVENT_STARTED), None)
-        return SourceOutcome(
-            source=source,
-            variants=tuple(_outcomes(jobs, events, None if done else failure)),
-            freecad_version=version,
-            log=log,
-        )
+        return WorkerRun(events, log, failure, version)
+
+
+def run_source(
+    freecad: FreeCADInstall, source: Path, jobs: Sequence[Job], timeout_seconds: float = 600
+) -> SourceOutcome:
+    run = execute_worker(freecad, build_request(source, jobs, Path()), timeout_seconds)
+    return SourceOutcome(
+        source=source,
+        variants=tuple(_outcomes(jobs, run.events, run.failure)),
+        freecad_version=run.freecad_version,
+        log=run.log,
+    )
+
+
+@dataclass(frozen=True)
+class WorkerProblem:
+    location: str
+    severity: str
+    message: str
+
+
+def verify_source(
+    freecad: FreeCADInstall, source: Path, document_location: str,
+    checks: list[protocol.VerifyCheck], timeout_seconds: float = 300,
+) -> tuple[list[WorkerProblem], WorkerRun]:
+    """Run model-level checks against one source. Problems come back keyed by config location."""
+    request: protocol.VerifyRequest = {
+        "protocol": protocol.PROTOCOL_VERSION, "mode": protocol.MODE_VERIFY,
+        "source": str(source), "result_path": "", "document_location": document_location,
+        "checks": checks,
+    }
+    run = execute_worker(freecad, request, timeout_seconds)
+    problems = [
+        WorkerProblem(event["location"], event["severity"], event["message"])
+        for event in run.events if event.get("event") == protocol.EVENT_PROBLEM
+    ]
+    if run.failure:
+        problems.append(WorkerProblem(document_location, "error", f"checking this file: {run.failure}"))
+    return problems, run
+
+
+def inspect_source(
+    freecad: FreeCADInstall, source: Path, timeout_seconds: float = 300
+) -> tuple[dict[str, Any] | None, str]:
+    """Describe a document. Returns (description or None, error text)."""
+    request: protocol.InspectRequest = {
+        "protocol": protocol.PROTOCOL_VERSION, "mode": protocol.MODE_INSPECT,
+        "source": str(source), "result_path": "",
+    }
+    run = execute_worker(freecad, request, timeout_seconds)
+    for event in run.events:
+        if event.get("event") == protocol.EVENT_INSPECT:
+            document: dict[str, Any] = event["document"]
+            document["freecad_version"] = run.freecad_version
+            return document, ""
+    reasons = [e["message"] for e in run.events if e.get("event") == protocol.EVENT_PROBLEM]
+    return None, "; ".join(reasons) or run.failure or "worker produced no description"
 
 
 def _stage_worker(work_dir: Path) -> Path:

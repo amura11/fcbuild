@@ -10,7 +10,7 @@ import os
 import traceback
 from typing import Any, TextIO
 
-from . import protocol
+from . import introspect, protocol, verify
 from .exporters import UnsupportedFormat, check_written, get_exporter
 from .params import LookupFailure, apply_parameters, recompute_errors, resolve_object
 from .staging import StagedWrites
@@ -106,15 +106,60 @@ def _emit(sink: TextIO, event: dict[str, Any]) -> None:
     sink.flush()  # a later crash must not lose what is already done
 
 
+def _run_build(request: protocol.JobRequest, sink: TextIO) -> None:
+    for variant in request["variants"]:
+        _emit(sink, {"event": protocol.EVENT_VARIANT_START, "id": variant["id"]})
+        _emit(sink, dict(process_variant(request["source"], variant)))
+
+
+def _run_verify(request: protocol.VerifyRequest, sink: TextIO) -> None:
+    import FreeCAD
+
+    try:
+        doc = FreeCAD.openDocument(request["source"])
+    except Exception as error:  # noqa: BLE001 - the file is the problem, report it
+        _emit(sink, verify.problem(request["document_location"], "error",
+                                   f"cannot open: {type(error).__name__}: {error}"))
+        return
+    try:
+        for problem in verify.check_document(doc, request["document_location"]):
+            _emit(sink, problem)
+        for check in request["checks"]:
+            for problem in verify.check_one(doc, check):
+                _emit(sink, problem)
+    finally:
+        FreeCAD.closeDocument(doc.Name)  # never saved, so nothing on disk changes
+
+
+def _run_inspect(request: protocol.InspectRequest, sink: TextIO) -> None:
+    import FreeCAD
+
+    doc = FreeCAD.openDocument(request["source"])
+    try:
+        _emit(sink, {"event": protocol.EVENT_INSPECT, "document": introspect.describe_document(doc)})
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+
+
 def main() -> None:
     import FreeCAD
 
     with open(os.environ["FCBUILD_JOB"], encoding="utf-8") as job_file:
-        request: protocol.JobRequest = json.load(job_file)
+        request: dict[str, Any] = json.load(job_file)
     with open(request["result_path"], "w", encoding="utf-8") as sink:
         _emit(sink, {"event": protocol.EVENT_STARTED, "protocol": protocol.PROTOCOL_VERSION,
                      "freecad_version": ".".join(FreeCAD.Version()[:3])})
-        for variant in request["variants"]:
-            _emit(sink, {"event": protocol.EVENT_VARIANT_START, "id": variant["id"]})
-            _emit(sink, dict(process_variant(request["source"], variant)))
+        try:
+            mode = request.get("mode", protocol.MODE_BUILD)
+            if mode == protocol.MODE_BUILD:
+                _run_build(request, sink)  # type: ignore[arg-type]
+            elif mode == protocol.MODE_VERIFY:
+                _run_verify(request, sink)  # type: ignore[arg-type]
+            elif mode == protocol.MODE_INSPECT:
+                _run_inspect(request, sink)  # type: ignore[arg-type]
+            else:
+                _emit(sink, verify.problem("worker", "error", f"unknown mode '{mode}'"))
+        except Exception as error:  # noqa: BLE001 - report instead of dying silently
+            _emit(sink, {**verify.problem("worker", "error", f"{type(error).__name__}: {error}"),
+                         "traceback": traceback.format_exc()})
         _emit(sink, {"event": protocol.EVENT_DONE})

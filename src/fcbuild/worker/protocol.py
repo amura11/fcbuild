@@ -25,6 +25,16 @@ EVENT_STARTED = "started"
 EVENT_VARIANT_START = "variant_start"
 EVENT_VARIANT = "variant"
 EVENT_DONE = "done"
+EVENT_PROBLEM = "problem"  # verify mode: {"location", "severity", "message"}
+EVENT_INSPECT = "inspect"  # inspect mode: {"document": {...}}
+
+MODE_BUILD = "build"
+MODE_VERIFY = "verify"
+MODE_INSPECT = "inspect"
+
+CHECK_PARAMETER = "parameter"
+CHECK_OBJECT = "object"
+CHECK_PAGE = "page"
 
 KIND_OBJECT = "object"
 KIND_PAGE = "page"
@@ -47,6 +57,7 @@ class VariantRequest(TypedDict):
 
 class JobRequest(TypedDict):
     protocol: int
+    mode: str  # MODE_BUILD
     source: str
     result_path: str
     variants: list[VariantRequest]
@@ -60,3 +71,27 @@ class VariantResult(TypedDict):
     warnings: list[str]
     written: list[str]
     traceback: str | None
+
+
+class VerifyCheck(TypedDict):
+    location: str  # config location the orchestrator wants any problem reported against
+    type: str  # CHECK_PARAMETER, CHECK_OBJECT or CHECK_PAGE
+    subject: str  # "Object.Property" for parameters, otherwise an object name
+    value: Any  # the override value (parameters only)
+    needs_shape: bool  # objects only: some output needs a Shape
+
+
+class VerifyRequest(TypedDict):
+    protocol: int
+    mode: str  # MODE_VERIFY
+    source: str
+    result_path: str
+    document_location: str  # where to report problems with the document itself
+    checks: list[VerifyCheck]
+
+
+class InspectRequest(TypedDict):
+    protocol: int
+    mode: str  # MODE_INSPECT
+    source: str
+    result_path: str

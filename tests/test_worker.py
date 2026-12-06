@@ -9,21 +9,13 @@ from pathlib import Path
 import pytest
 
 from fcbuild.config import load_config
-from fcbuild.freecad_locator import FreeCADInstall, FreeCADNotFoundError, locate_freecad
+from fcbuild.freecad_locator import FreeCADInstall
 from fcbuild.plan import make_plan
 from fcbuild.runner import VariantOutcome, run_plan
 
 SAMPLE = Path(__file__).parent / "fixtures" / "sample.FCStd"
 
 Extent = tuple[float, float, float]
-
-
-@pytest.fixture(scope="session")
-def freecad() -> FreeCADInstall:
-    try:
-        return locate_freecad()
-    except FreeCADNotFoundError:
-        pytest.skip("FreeCAD not installed")
 
 
 def run(

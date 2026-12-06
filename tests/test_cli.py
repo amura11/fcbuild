@@ -27,14 +27,6 @@ def test_unknown_command_is_a_usage_error() -> None:
     assert exit_info.value.code == EXIT_USAGE
 
 
-@pytest.mark.parametrize("argv", [["build", "enclosure:small"], ["inspect", "x.FCStd"]])
-def test_stub_commands_report_not_implemented(
-    argv: list[str], capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert main(argv) == EXIT_FAILURE
-    assert "not implemented yet" in capsys.readouterr().err
-
-
 def test_list_prints_every_output(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--config", str(FIXTURES / "fcbuild.yaml"), "list"]) == EXIT_OK
     lines = capsys.readouterr().out.splitlines()
@@ -79,8 +71,3 @@ def test_verify_unparsable_yaml_exits_2(tmp_path: Path) -> None:
     bad = tmp_path / "fcbuild.yaml"
     bad.write_text("builds: [unclosed")
     assert main(["--config", str(bad), "verify", "--level", "schema"]) == EXIT_USAGE
-
-
-def test_verify_model_level_is_not_implemented_yet(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["--config", str(FIXTURES / "fcbuild.yaml"), "verify"]) == EXIT_FAILURE
-    assert "not implemented yet" in capsys.readouterr().err

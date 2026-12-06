@@ -4,7 +4,17 @@ A declarative build tool for FreeCAD: one YAML file says which `.FCStd` sources 
 parameters to set per variant, and which objects to export. See the
 [design doc](<FreeCAD Build System — Design Doc.md>) and the [build phases](PHASES.md).
 
-**Status:** early development (Phases 0-3 done; see PHASES.md). `fcbuild list` and `fcbuild verify --level schema` work. The FreeCAD worker is done but `fcbuild build` is not wired up yet; try it with `uv run python scripts/run_plan.py tests/fixtures/sample/fcbuild.yaml`.
+**Status:** early development (Phases 0-4 done; see PHASES.md). The MVP works locally:
+
+```bash
+fcbuild inspect cad/enclosure.FCStd   # the names you can use in the config (add --all for more)
+fcbuild verify                        # check the config against the models (--level schema needs no FreeCAD)
+fcbuild list                          # variants x outputs that would be produced
+fcbuild build [name[:variant]]        # build, then write build/manifest.json
+```
+
+Exit codes: 0 success, 1 build or verify failure, 2 bad config or usage. Not done yet: the
+`deep` verify level, caching, PDF/PNG output, JSON/GitHub report formats, Docker and CI.
 
 ## Development
 
