@@ -20,7 +20,15 @@ from fcbuild.report import (
     summarize_problems,
 )
 from fcbuild.runner import inspect_source, run_plan
-from fcbuild.verify import verify_models
+from fcbuild.scaffold import (
+    CONFIG_PATH,
+    GITHUB_WORKFLOW_PATH,
+    find_source,
+    github_workflow,
+    starter_config,
+)
+from fcbuild.selfupdate import InstallMethod, detect_install_method, run_installer
+from fcbuild.verify import check_requires, verify_models
 
 EXIT_OK = 0
 EXIT_FAILURE = 1
@@ -69,10 +77,14 @@ def run_verify(arguments: argparse.Namespace) -> int:
     try:
         config = _load(arguments)
         make_plan(config)  # schema level: also checks output path collisions across the config
+        schema_problems = check_requires(config, None)
     except ConfigError as error:
         if error.unreadable:
             raise
         print_problems(error.problems)
+        return EXIT_FAILURE
+    if _has_errors(schema_problems):
+        print_problems(schema_problems)
         return EXIT_FAILURE
     if arguments.level == "schema":
         print("config OK (schema level)")
@@ -81,7 +93,7 @@ def run_verify(arguments: argparse.Namespace) -> int:
     freecad = _freecad(arguments)
     if freecad is None:
         return EXIT_USAGE
-    problems = verify_models(freecad, config)
+    problems = check_requires(config, freecad.version) + verify_models(freecad, config)
     print_problems(problems)
     if _has_errors(problems):
         print(f"verify failed: {summarize_problems(problems)}", file=sys.stderr)
@@ -103,7 +115,9 @@ def run_build(arguments: argparse.Namespace) -> int:
     if freecad is None:
         return EXIT_USAGE
 
-    problems = verify_models(freecad, config, arguments.target)
+    problems = check_requires(config, freecad.version)
+    if not _has_errors(problems):  # no point opening models with the wrong tools
+        problems += verify_models(freecad, config, arguments.target)
     print_problems(problems)
     if _has_errors(problems):
         print(f"build aborted: model checks failed ({summarize_problems(problems)}); "
@@ -136,3 +150,31 @@ def run_inspect(arguments: argparse.Namespace) -> int:
         return EXIT_FAILURE
     print(format_inspection(document, str(source), arguments.all))
     return EXIT_OK
+
+
+def _write_new(path: Path, text: str, force: bool) -> None:
+    if path.exists() and not force:
+        print(f"left {os.path.relpath(path)} alone: it already exists (use --force to overwrite)")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    print(f"wrote {os.path.relpath(path)}")
+
+
+def run_init(arguments: argparse.Namespace) -> int:
+    root = Path.cwd()
+    _write_new(root / CONFIG_PATH, starter_config(find_source(root)), arguments.force)
+    if arguments.ci == "github":
+        _write_new(root / GITHUB_WORKFLOW_PATH, github_workflow(), arguments.force)
+    return EXIT_OK
+
+
+def run_self_update(arguments: argparse.Namespace) -> int:
+    detection = detect_install_method()
+    if detection.method is InstallMethod.SCRIPT:
+        return run_installer(arguments.version)
+    if detection.method in (InstallMethod.UV_TOOL, InstallMethod.PIPX, InstallMethod.PIP):
+        print(f"fcbuild was installed with {detection.method.value}; update it with: {detection.advice}")
+        return EXIT_OK
+    print(f"cannot self-update: {detection.advice}")
+    return EXIT_FAILURE

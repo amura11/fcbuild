@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../src/fcbuild/fcbuild.schema.json
+# A complete, buildable example. CI builds it on every push, so it cannot silently rot.
+# To start your own project instead: `fcbuild init --ci github`.
+version: 1
+
+requires:
+  fcbuild: ">=0.0"
+  freecad: ">=1.0"
+
+defaults:
+  output_dir: build/{build}/{variant}
+  formats:
+    stl:
+      linear_deflection: 0.05
+      angular_deflection: 0.3
+
+builds:
+  enclosure:
+    source: cad/enclosure.FCStd
+    variants:
+      small:
+        Spreadsheet.Width: 30
+        Params.WallThickness: "1.5 mm"
+      large:
+        Spreadsheet.Width: "80 mm"
+      large-thick:
+        extends: large
+        Params.WallThickness: 3
+    outputs:
+      objects: [Body, Lid]
+      formats: [step, stl, 3mf]
+      expect: {solids: 1}   # a variant that silently loses geometry fails the build
+      filename: "{object}-{variant}.{ext}"

@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections import defaultdict
 from pathlib import Path
 
+from fcbuild import __version__
 from fcbuild.config import Build, Config
 from fcbuild.freecad_locator import FreeCADInstall
 from fcbuild.problems import ConfigProblem
 from fcbuild.runner import verify_source
+from fcbuild.versions import satisfies
 from fcbuild.worker import protocol
 
 SHAPELESS_FORMATS = frozenset({"fcstd"})  # exports the whole document, not one shape
@@ -75,4 +77,21 @@ def verify_models(
             ConfigProblem("error" if item.severity == "error" else "warning",
                           item.location, item.message)
             for item in found)
+    return problems
+
+
+def check_requires(config: Config, freecad_version: str | None) -> list[ConfigProblem]:
+    """Compare the running tools with the config's `requires:` pins.
+
+    The fcbuild pin is always checked. The FreeCAD pin is checked once a FreeCAD is known.
+    """
+    problems: list[ConfigProblem] = []
+    pins = (
+        ("fcbuild", config.requires.fcbuild, __version__),
+        ("freecad", config.requires.freecad, freecad_version),
+    )
+    for tool, spec, actual in pins:
+        if spec is not None and actual is not None and not satisfies(actual, spec):
+            problems.append(ConfigProblem(
+                "error", f"requires.{tool}", f"this config requires {tool} {spec}, but {actual} is in use"))
     return problems

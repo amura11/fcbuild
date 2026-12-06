@@ -1,0 +1,144 @@
+name: Release
+
+# Push a tag like v0.3.0 (it must match __version__ in src/fcbuild/__init__.py).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+
+      - name: The tag matches the package version
+        run: |
+          version="$(grep -oP '__version__ = "\K[^"]+' src/fcbuild/__init__.py)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match __version__ $version"
+            exit 1
+          fi
+
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - run: uv run pytest -q    # FreeCAD integration tests run in the CI workflow
+
+      - name: Wheel and sdist
+        run: uv build
+      - name: Single-file zipapp and SHA256SUMS
+        run: uv run python scripts/build_zipapp.py
+      - run: python3 -I -S dist/fcbuild.pyz --version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      # install.sh downloads fcbuild.pyz and SHA256SUMS from these release assets.
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/fcbuild.pyz
+            dist/SHA256SUMS
+            dist/*.whl
+            dist/*.tar.gz
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write   # trusted publishing: set it up under the project's PyPI settings
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - run: mkdir pypi-dist && cp dist/*.whl dist/*.tar.gz pypi-dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: pypi-dist/
+
+  docker:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - series: "1.0"
+            freecad: "1.0.2"
+            appimage: FreeCAD_1.0.2-conda-Linux-x86_64-py311.AppImage
+            default: false
+          - series: "1.1"
+            freecad: "1.1.4"
+            appimage: FreeCAD_1.1.4-Linux-x86_64-py311.AppImage
+            default: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Image tags
+        id: tags
+        env:
+          SERIES: ${{ matrix.series }}
+          IS_DEFAULT: ${{ matrix.default }}
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          version="${GITHUB_REF_NAME#v}"
+          image="ghcr.io/${owner}/fcbuild"
+          tags="${image}:${version}-freecad${SERIES},${image}:latest-freecad${SERIES}"
+          if [ "$IS_DEFAULT" = true ]; then tags="${tags},${image}:latest"; fi
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+          echo "smoke=${image}:${version}-freecad${SERIES}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and smoke-test before pushing anything
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: ${{ steps.tags.outputs.smoke }}
+          build-args: |
+            FREECAD_VERSION=${{ matrix.freecad }}
+            FREECAD_APPIMAGE=${{ matrix.appimage }}
+      - run: docker run --rm "${{ steps.tags.outputs.smoke }}" --version
+
+      - name: Push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            FREECAD_VERSION=${{ matrix.freecad }}
+            FREECAD_APPIMAGE=${{ matrix.appimage }}

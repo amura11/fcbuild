@@ -1,0 +1,70 @@
+name: fcbuild
+description: Verify and build FreeCAD models with fcbuild, using the published Docker image.
+author: amura11
+branding:
+  icon: box
+  color: blue
+
+inputs:
+  command:
+    description: "verify or build"
+    default: build
+  config:
+    description: Path to the config file, relative to the workspace.
+    default: fcbuild.yaml
+  variant:
+    description: "For build: a build or build:variant to limit the run. Empty builds everything."
+    default: ""
+  freecad:
+    description: "FreeCAD series, i.e. which image to use (1.0 or 1.1)."
+    default: "1.1"
+  fcbuild-version:
+    description: "fcbuild release to use, e.g. 0.3.0, or latest."
+    default: latest
+  upload-artifact:
+    description: "Attach the build output to the workflow run (build only)."
+    default: "false"
+  artifact-name:
+    description: Name of the uploaded artifact.
+    default: fcbuild-output
+  artifact-path:
+    description: What to upload, relative to the workspace.
+    default: build/
+
+runs:
+  using: composite
+  steps:
+    - name: Run fcbuild
+      shell: bash
+      # Inputs go through the environment, never interpolated into the script.
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_VARIANT: ${{ inputs.variant }}
+        INPUT_FREECAD: ${{ inputs.freecad }}
+        INPUT_VERSION: ${{ inputs.fcbuild-version }}
+      run: |
+        set -euo pipefail
+        case "$INPUT_COMMAND" in
+          verify|build) ;;
+          *) echo "::error::command must be 'verify' or 'build', not '$INPUT_COMMAND'"; exit 2 ;;
+        esac
+        image="ghcr.io/amura11/fcbuild:${INPUT_VERSION}-freecad${INPUT_FREECAD}"
+        arguments=(--config "$INPUT_CONFIG" "$INPUT_COMMAND")
+        if [ "$INPUT_COMMAND" = build ] && [ -n "$INPUT_VARIANT" ]; then
+          arguments+=("$INPUT_VARIANT")
+        fi
+        echo "Running ${image}: fcbuild ${arguments[*]}"
+        # Run as the runner's own user so files written to the workspace are not owned by root.
+        docker run --rm \
+          --user "$(id -u):$(id -g)" \
+          --volume "$GITHUB_WORKSPACE:/work" \
+          "$image" "${arguments[@]}"
+
+    - name: Upload build output
+      if: inputs.upload-artifact == 'true' && inputs.command == 'build'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.artifact-path }}
+        if-no-files-found: warn

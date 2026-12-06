@@ -1,5 +1,9 @@
 """build/manifest.json: every output with its variant, parameters and SHA-256.
 
+The SHA-256 of an output says exactly which bytes this build produced. It is not a promise that
+a rebuild yields the same bytes: STEP, IGES, 3MF and FCStd embed the time they were written, so
+only BREP, STL and OBJ hash identically from run to run.
+
 Partial builds (`fcbuild build enclosure:small`) update only their own entries; entries for
 variants that are no longer in the config are dropped.
 """

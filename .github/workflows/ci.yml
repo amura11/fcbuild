@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Pure-Python checks across the Python versions users may have. The FreeCAD integration
+  # tests skip themselves here; the next job runs them.
+  python:
+    name: python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked --python ${{ matrix.python }}
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - run: uv run pytest -q
+
+  # Everything, against real FreeCAD, on each supported release.
+  freecad:
+    name: FreeCAD ${{ matrix.freecad }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - freecad: "1.0.2"
+            appimage: FreeCAD_1.0.2-conda-Linux-x86_64-py311.AppImage
+          - freecad: "1.1.4"
+            appimage: FreeCAD_1.1.4-Linux-x86_64-py311.AppImage
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Libraries the FreeCAD AppImage expects
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libegl1 libglib2.0-0 libfontconfig1 libdbus-1-3 libxkbcommon-x11-0 xvfb xauth
+
+      - name: Cache FreeCAD
+        id: freecad-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/freecad
+          key: freecad-${{ matrix.appimage }}
+
+      - name: Install FreeCAD
+        if: steps.freecad-cache.outputs.cache-hit != 'true'
+        env:
+          VERSION: ${{ matrix.freecad }}
+          APPIMAGE: ${{ matrix.appimage }}
+        run: |
+          set -euo pipefail
+          base="https://github.com/FreeCAD/FreeCAD/releases/download/${VERSION}"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o app.AppImage "$base/$APPIMAGE"
+          curl -fsSL -o app.sha "$base/$APPIMAGE-SHA256.txt"
+          echo "$(awk '{print $1}' app.sha)  app.AppImage" | sha256sum -c -
+          chmod +x app.AppImage
+          ./app.AppImage --appimage-extract > /dev/null
+          mv squashfs-root "$HOME/freecad"
+
+      - name: Point fcbuild at FreeCAD
+        run: echo "FCBUILD_FREECAD=$HOME/freecad/usr/bin/freecadcmd" >> "$GITHUB_ENV"
+
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run mypy
+      - run: uv run pytest -q
+
+      - name: Build the single-file release artifact
+        run: uv run python scripts/build_zipapp.py
+
+      - name: The zipapp runs on the system Python with nothing installed
+        run: python3 -I -S dist/fcbuild.pyz --version
+
+      - name: The install script installs it and removes it again
+        run: |
+          ./install.sh --local
+          "$HOME/.local/bin/fcbuild" --version
+          ./install.sh --uninstall
+
+      - name: Build the example project with the zipapp
+        working-directory: examples/sample
+        run: |
+          python3 ../../dist/fcbuild.pyz verify
+          python3 ../../dist/fcbuild.pyz build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: example-output-freecad-${{ matrix.freecad }}
+          path: examples/sample/build/

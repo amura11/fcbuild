@@ -12,8 +12,10 @@ from fcbuild.commands import (
     EXIT_OK,
     EXIT_USAGE,
     run_build,
+    run_init,
     run_inspect,
     run_list,
+    run_self_update,
     run_verify,
 )
 from fcbuild.problems import ConfigError
@@ -23,6 +25,7 @@ __all__ = ["EXIT_FAILURE", "EXIT_OK", "EXIT_USAGE", "build_parser", "main"]
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "list": run_list, "verify": run_verify, "build": run_build, "inspect": run_inspect,
+    "init": run_init, "self-update": run_self_update,
 }
 
 
@@ -50,6 +53,13 @@ def build_parser() -> argparse.ArgumentParser:
     inspect = subcommands.add_parser("inspect", help="dump objects, aliases and VarSet properties")
     inspect.add_argument("source", type=Path, help="an .FCStd file")
     inspect.add_argument("--all", action="store_true", help="also list other objects' properties")
+
+    init = subcommands.add_parser("init", help="write a starter fcbuild.yaml (and CI workflow)")
+    init.add_argument("--ci", choices=["github"], help="also write a starter CI workflow")
+    init.add_argument("--force", action="store_true", help="overwrite files that already exist")
+
+    update = subcommands.add_parser("self-update", help="update fcbuild to the latest release")
+    update.add_argument("--version", help="install this release instead of the latest")
 
     return parser
 

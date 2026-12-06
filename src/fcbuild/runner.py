@@ -131,13 +131,22 @@ def execute_worker(
         return WorkerRun(events, log, failure, version)
 
 
+def log_hint(run: WorkerRun) -> str:
+    """When a worker produced nothing at all, FreeCAD's own last words are the best clue."""
+    if run.events:
+        return ""
+    lines = [line.strip() for line in run.log.splitlines() if line.strip()]
+    tail = " | ".join(lines[-3:])
+    return f" (no output from the worker; FreeCAD said: {tail[-300:]})" if tail else ""
+
+
 def run_source(
     freecad: FreeCADInstall, source: Path, jobs: Sequence[Job], timeout_seconds: float = 600
 ) -> SourceOutcome:
     run = execute_worker(freecad, build_request(source, jobs, Path()), timeout_seconds)
     return SourceOutcome(
         source=source,
-        variants=tuple(_outcomes(jobs, run.events, run.failure)),
+        variants=tuple(_outcomes(jobs, run.events, run.failure and run.failure + log_hint(run))),
         freecad_version=run.freecad_version,
         log=run.log,
     )
@@ -166,7 +175,8 @@ def verify_source(
         for event in run.events if event.get("event") == protocol.EVENT_PROBLEM
     ]
     if run.failure:
-        problems.append(WorkerProblem(document_location, "error", f"checking this file: {run.failure}"))
+        problems.append(WorkerProblem(
+            document_location, "error", f"checking this file: {run.failure}{log_hint(run)}"))
     return problems, run
 
 
@@ -185,17 +195,17 @@ def inspect_source(
             document["freecad_version"] = run.freecad_version
             return document, ""
     reasons = [e["message"] for e in run.events if e.get("event") == protocol.EVENT_PROBLEM]
-    return None, "; ".join(reasons) or run.failure or "worker produced no description"
+    return None, "; ".join(reasons) or (run.failure or "worker produced no description") + log_hint(run)
 
 
 def _stage_worker(work_dir: Path) -> Path:
-    """Copy the worker package out of fcbuild (it may be inside a zipapp) and return main.py."""
+    """Copy the worker package out of fcbuild (it may be inside a zipapp); return the entry script."""
     package_dir = work_dir / WORKER_PACKAGE_NAME
     package_dir.mkdir()
     for entry in resources.files("fcbuild.worker").iterdir():
         if entry.name.endswith(".py"):
             (package_dir / entry.name).write_text(entry.read_text(encoding="utf-8"), encoding="utf-8")
-    return package_dir / "main.py"
+    return package_dir / "worker_entry.py"
 
 
 def _decode(output: str | bytes | None) -> str:

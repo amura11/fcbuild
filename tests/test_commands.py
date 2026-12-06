@@ -61,11 +61,29 @@ def test_build_one_variant_only_builds_and_records_that_one(project: Path) -> No
     assert sorted(manifest(project)) == ["box", "lid"]
 
 
-def test_rebuild_is_reproducible(project: Path) -> None:
+TIMESTAMPED_FORMATS = {"step", "iges", "3mf", "fcstd"}  # these embed the time they were written
+
+
+def test_rebuild_manifest_is_stable_apart_from_timestamped_formats(project: Path) -> None:
     assert main(["build"]) == EXIT_OK
-    first = (project / "build/manifest.json").read_text()
+    first = manifest(project)
     assert main(["build"]) == EXIT_OK
-    assert (project / "build/manifest.json").read_text() == first
+    second = manifest(project)
+
+    def comparable(builds: dict[str, dict[str, dict]]) -> dict[str, dict[str, dict]]:  # type: ignore[type-arg]
+        text = json.dumps(builds)
+        copy = json.loads(text)
+        for variants in copy.values():
+            for entry in variants.values():
+                for output in entry["outputs"]:
+                    if output["format"] in TIMESTAMPED_FORMATS:
+                        output["sha256"] = output["bytes"] = None
+        return copy  # type: ignore[no-any-return]
+
+    assert comparable(first) == comparable(second)
+    stl = [o for e in first["box"]["small"]["outputs"] for o in [e] if o["format"] == "stl"]
+    assert stl[0]["sha256"] == next(
+        o["sha256"] for o in second["box"]["small"]["outputs"] if o["format"] == "stl")
 
 
 def test_failed_variant_exits_1_but_other_variants_build(

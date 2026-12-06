@@ -1,4 +1,6 @@
-"""Entry script for FreeCADCmd: `FreeCADCmd <staged>/fcbuild_worker/main.py`.
+"""Entry script for FreeCADCmd: `FreeCADCmd <staged>/fcbuild_worker/worker_entry.py`.
+
+Do not rename this to main.py: FreeCAD 26.3 silently does not run a script with that name.
 
 The orchestrator copies this package to a temp directory as `fcbuild_worker` and points
 FCBUILD_WORKER_ROOT at that directory's parent. The real work is in driver.py; this file only

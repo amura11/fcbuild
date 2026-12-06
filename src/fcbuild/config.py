@@ -12,6 +12,7 @@ import yaml
 from fcbuild.problems import ConfigError, ConfigProblem, suggest
 from fcbuild.schema import is_valid_name, load_schema, validate_schema
 from fcbuild.templates import DIRECTORY_FIELDS, FILENAME_FIELDS, check_template
+from fcbuild.versions import check_spec
 
 CONFIG_FILE_NAME = "fcbuild.yaml"
 DEFAULT_OUTPUT_DIR = "build/{build}/{variant}"
@@ -105,6 +106,11 @@ def load_config(path: Path) -> Config:
         raise ConfigError([ConfigProblem("error", str(path), f"invalid YAML: {error}")], True) from error
 
     problems = validate_schema(data)
+    if isinstance(data, dict) and isinstance(data.get("requires"), dict):
+        for tool, spec in data["requires"].items():
+            problem = check_spec(spec) if isinstance(spec, str) else None
+            if problem:
+                problems.append(ConfigProblem("error", f"requires.{tool}", problem))
     builds: list[Build] = []
     if isinstance(data, dict) and isinstance(data.get("builds"), dict):
         defaults = _Defaults.from_data(data.get("defaults"), problems)

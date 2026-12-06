@@ -1,0 +1,51 @@
+# https://taskfile.dev  (installed in the devcontainer)  Run `task --list`.
+version: "3"
+
+tasks:
+  test:run:
+    desc: Run the tests (FreeCAD ones are skipped if FreeCADCmd is missing)
+    cmds:
+      - uv run pytest -q {{.CLI_ARGS}}
+
+  lint:check:
+    desc: Lint with ruff
+    cmds:
+      - uv run ruff check .
+
+  lint:fix:
+    desc: Lint and apply safe fixes
+    cmds:
+      - uv run ruff check . --fix
+
+  types:check:
+    desc: Strict type check
+    cmds:
+      - uv run mypy
+
+  check:all:
+    desc: Everything CI checks
+    cmds:
+      - task: lint:check
+      - task: types:check
+      - task: test:run
+
+  dist:build:
+    desc: Build the wheel and sdist into dist/
+    cmds:
+      - uv build
+
+  dist:zipapp:
+    desc: Build dist/fcbuild.pyz and dist/SHA256SUMS
+    cmds:
+      - uv run python scripts/build_zipapp.py
+
+  install:local:
+    desc: Install this checkout with install.sh (into ~/.local)
+    cmds:
+      - ./install.sh --local
+
+  example:build:
+    desc: Build the example project
+    dir: examples/sample
+    cmds:
+      - uv run fcbuild build
