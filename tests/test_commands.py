@@ -161,9 +161,9 @@ def test_verify_schema_level_does_not_need_freecad(
     assert main(["verify", "--level", "schema"]) == EXIT_OK
 
 
-def test_verify_deep_is_not_implemented_yet(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["verify", "--level", "deep"]) == EXIT_FAILURE
-    assert "not implemented yet" in capsys.readouterr().err
+def test_verify_deep_level(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["verify", "--level", "deep"]) == EXIT_OK
+    assert "deep level" in capsys.readouterr().out and not (project / "build").exists()
 
 
 def test_inspect_lists_the_names_the_config_uses(

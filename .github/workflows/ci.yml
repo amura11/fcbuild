@@ -79,6 +79,9 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest -q
 
+      - name: The install can export, including the GUI stage (pdf, png)
+        run: uv run fcbuild doctor
+
       - name: Build the single-file release artifact
         run: uv run python scripts/build_zipapp.py
 
@@ -94,8 +97,9 @@ jobs:
       - name: Build the example project with the zipapp
         working-directory: examples/sample
         run: |
-          python3 ../../dist/fcbuild.pyz verify
+          python3 ../../dist/fcbuild.pyz verify --level deep
           python3 ../../dist/fcbuild.pyz build
+          python3 ../../dist/fcbuild.pyz build  # the second run must find everything up to date
 
       - uses: actions/upload-artifact@v4
         with:

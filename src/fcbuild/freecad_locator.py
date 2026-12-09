@@ -11,6 +11,7 @@ from pathlib import Path
 
 ENV_VAR = "FCBUILD_FREECAD"
 PATH_NAMES = ("FreeCADCmd", "freecadcmd")
+GUI_NAMES = ("FreeCAD", "freecad", "FreeCAD.exe")  # the GUI binary, next to FreeCADCmd
 KNOWN_LOCATIONS = (
     Path("/opt/freecad/usr/bin/FreeCADCmd"),
     Path("/usr/local/bin/FreeCADCmd"),
@@ -29,6 +30,7 @@ class FreeCADInstall:
     executable: Path
     version: str
     source: str  # how it was found: "flag", "env", "path" or "known location"
+    gui_executable: Path | None = None  # the GUI binary beside it, for pdf and png output
 
 
 def locate_freecad(explicit: str | Path | None = None) -> FreeCADInstall:
@@ -41,16 +43,30 @@ def locate_freecad(explicit: str | Path | None = None) -> FreeCADInstall:
             if not (path.is_file() and os.access(path, os.X_OK)):
                 where = "--freecad" if source == "flag" else ENV_VAR
                 raise FreeCADNotFoundError(f"{where} points to {path}, which is not an executable file")
-            return FreeCADInstall(path, read_version(path), source)
+            return _install(path, source)
 
     candidates = [("path", Path(found)) for name in PATH_NAMES if (found := shutil.which(name))]
     candidates.extend(("known location", path) for path in KNOWN_LOCATIONS)
     for source, path in candidates:
         if path.is_file() and os.access(path, os.X_OK):
-            return FreeCADInstall(path, read_version(path), source)
+            return _install(path, source)
     raise FreeCADNotFoundError(
         f"FreeCADCmd not found. Use --freecad, set {ENV_VAR}, or put it on PATH."
     )
+
+
+def _install(path: Path, source: str) -> FreeCADInstall:
+    return FreeCADInstall(path, read_version(path), source, find_gui_executable(path))
+
+
+def find_gui_executable(command_line: Path) -> Path | None:
+    """The GUI FreeCAD that ships beside FreeCADCmd (looked for next to the link and its target)."""
+    for directory in dict.fromkeys((command_line.parent, command_line.resolve().parent)):
+        for name in GUI_NAMES:
+            candidate = directory / name
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate
+    return None
 
 
 def read_version(executable: Path) -> str:

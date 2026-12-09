@@ -41,5 +41,5 @@ testpaths = ["tests"]
 
 [[tool.mypy.overrides]]
 # FreeCAD's modules only exist inside FreeCADCmd and ship no stubs.
-module = ["FreeCAD", "Import", "Mesh", "MeshPart", "fastjsonschema"]
+module = ["FreeCAD", "FreeCADGui", "Import", "Mesh", "MeshPart", "TechDrawGui", "fastjsonschema"]
 ignore_missing_imports = true

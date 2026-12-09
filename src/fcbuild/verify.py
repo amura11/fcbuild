@@ -8,8 +8,9 @@ from pathlib import Path
 from fcbuild import __version__
 from fcbuild.config import Build, Config
 from fcbuild.freecad_locator import FreeCADInstall
+from fcbuild.plan import make_plan
 from fcbuild.problems import ConfigProblem
-from fcbuild.runner import verify_source
+from fcbuild.runner import run_plan, verify_source
 from fcbuild.versions import satisfies
 from fcbuild.worker import protocol
 
@@ -78,6 +79,27 @@ def verify_models(
                           item.location, item.message)
             for item in found)
     return problems
+
+
+def verify_deep(
+    freecad: FreeCADInstall, config: Config, selector: str | None = None,
+    timeout_seconds: float = 600,
+) -> tuple[list[ConfigProblem], int]:
+    """The true dry run: apply every variant, recompute, validate each export, write nothing.
+
+    Returns (problems, number of variants checked). Warnings are left to the model level, which
+    reports each one once against the parameter that caused it.
+    """
+    plan = make_plan(config, selector)
+    problems: list[ConfigProblem] = []
+    checked = 0
+    for outcome in run_plan(freecad, plan, timeout_seconds, dry_run=True):
+        for variant in outcome.variants:
+            checked += 1
+            build_name, _, variant_name = variant.label.partition(":")
+            location = f"builds.{build_name}.variants.{variant_name}"
+            problems.extend(ConfigProblem("error", location, error) for error in variant.errors)
+    return problems, checked
 
 
 def check_requires(config: Config, freecad_version: str | None) -> list[ConfigProblem]:

@@ -77,7 +77,7 @@ Conventions that apply to every phase (from the design doc): type hints everywhe
 
 ## Phase 6 — Polish
 
-**Goal:** the remaining v1 features.
+**Goal:** the remaining v1 features. *(Built; awaiting sign-off.)*
 
 - `verify --level deep` (true dry run)
 - `cache` keyed on source bytes + params + options + versions

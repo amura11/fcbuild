@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import traceback
 from typing import Any, TextIO
 
@@ -15,11 +16,14 @@ from .exporters import UnsupportedFormat, check_written, get_exporter
 from .params import LookupFailure, apply_parameters, recompute_errors, resolve_object
 from .staging import StagedWrites
 
+PAGE_TYPE = "TechDraw::DrawPage"
+
 
 def _failure(variant_id: str, errors: list[str], warnings: list[str],
              detail: str | None = None) -> protocol.VariantResult:
     return {"event": protocol.EVENT_VARIANT, "id": variant_id, "ok": False, "errors": errors,
-            "warnings": warnings, "written": [], "traceback": detail}
+            "warnings": warnings, "written": [], "staged": [], "created_dirs": [],
+            "traceback": detail}
 
 
 def _resolve_targets(doc: Any, exports: list[protocol.ExportRequest]) -> tuple[list[Any], list[str]]:
@@ -28,10 +32,6 @@ def _resolve_targets(doc: Any, exports: list[protocol.ExportRequest]) -> tuple[l
     errors: list[str] = []
     for export in exports:
         name = export["object"]
-        if export["kind"] == protocol.KIND_PAGE:
-            targets.append(None)
-            errors.append(f"{name}: page export ({export['format']}) is not implemented yet")
-            continue
         try:
             target = resolve_object(doc, name)
         except LookupFailure as failure:
@@ -39,6 +39,9 @@ def _resolve_targets(doc: Any, exports: list[protocol.ExportRequest]) -> tuple[l
             errors.append(f"{name}: {failure}")
             continue
         targets.append(target)
+        if export["kind"] == protocol.KIND_PAGE and target.TypeId != PAGE_TYPE:
+            errors.append(f"{name}: is a {target.TypeId}, not a TechDraw page")
+            continue
         try:
             exporter = get_exporter(export["format"])
         except UnsupportedFormat as unsupported:
@@ -58,7 +61,12 @@ def _resolve_targets(doc: Any, exports: list[protocol.ExportRequest]) -> tuple[l
     return targets, errors
 
 
-def process_variant(source: str, variant: protocol.VariantRequest) -> protocol.VariantResult:
+def process_variant(
+    source: str, variant: protocol.VariantRequest, dry_run: bool = False,
+    defer_commit: bool = False,
+) -> protocol.VariantResult:
+    """Build one variant. `dry_run` validates everything but writes nothing; `defer_commit`
+    stages the files and reports them instead of moving them into place."""
     import FreeCAD
 
     variant_id = variant["id"]
@@ -79,7 +87,14 @@ def process_variant(source: str, variant: protocol.VariantRequest) -> protocol.V
         if errors:
             return _failure(variant_id, errors, warnings)
 
+        if dry_run:
+            return {"event": protocol.EVENT_VARIANT, "id": variant_id, "ok": True, "errors": [],
+                    "warnings": warnings, "written": [], "staged": [], "created_dirs": [],
+                    "traceback": None}
+
         written: list[str] = []
+        pending: list[list[str]] = []
+        created: list[str] = []
         with StagedWrites() as staged:
             for export, target in zip(variant["exports"], targets, strict=True):
                 destination = staged.stage_path(export["path"])
@@ -89,10 +104,15 @@ def process_variant(source: str, variant: protocol.VariantRequest) -> protocol.V
                 except Exception as error:  # noqa: BLE001 - OCCT and Mesh raise many types
                     message = f"{export['object']}: {export['format']} export failed: {error}"
                     return _failure(variant_id, [message], warnings, traceback.format_exc())
-                written.append(export["path"])
-            staged.commit()
+            if defer_commit:
+                created = staged.created_dirs
+                pending = [[staged_path, final] for staged_path, final in staged.release()]
+            else:
+                staged.commit()
+                written = [export["path"] for export in variant["exports"]]
         return {"event": protocol.EVENT_VARIANT, "id": variant_id, "ok": True, "errors": [],
-                "warnings": warnings, "written": written, "traceback": None}
+                "warnings": warnings, "written": written, "staged": pending, "created_dirs": created,
+                "traceback": None}
     except Exception as error:  # noqa: BLE001 - never let one variant take down the worker
         return _failure(variant_id, [f"{type(error).__name__}: {error}"], warnings,
                         traceback.format_exc())
@@ -109,7 +129,9 @@ def _emit(sink: TextIO, event: dict[str, Any]) -> None:
 def _run_build(request: protocol.JobRequest, sink: TextIO) -> None:
     for variant in request["variants"]:
         _emit(sink, {"event": protocol.EVENT_VARIANT_START, "id": variant["id"]})
-        _emit(sink, dict(process_variant(request["source"], variant)))
+        _emit(sink, dict(process_variant(
+            request["source"], variant, request.get("dry_run", False),
+            request.get("defer_commit", False))))
 
 
 def _run_verify(request: protocol.VerifyRequest, sink: TextIO) -> None:
@@ -141,6 +163,55 @@ def _run_inspect(request: protocol.InspectRequest, sink: TextIO) -> None:
         FreeCAD.closeDocument(doc.Name)
 
 
+class _SkipFormat(Exception):
+    """This FreeCAD cannot demonstrate the format (not a failure of the install)."""
+
+
+def _smoke_page(doc: Any, box: Any) -> Any:
+    import glob
+
+    import FreeCAD
+
+    templates = sorted(glob.glob(
+        os.path.join(FreeCAD.getResourceDir(), "Mod", "TechDraw", "Templates", "*.svg")))
+    if not templates:
+        raise _SkipFormat("this FreeCAD ships no TechDraw template")
+    template = doc.addObject("TechDraw::DrawSVGTemplate", "SmokeTemplate")
+    template.Template = templates[0]
+    page = doc.addObject("TechDraw::DrawPage", "SmokePage")
+    page.Template = template
+    view = doc.addObject("TechDraw::DrawViewPart", "SmokeView")
+    page.addView(view)
+    view.Source = [box]
+    doc.recompute()
+    return page
+
+
+def _run_smoke(request: protocol.SmokeRequest, sink: TextIO) -> None:
+    """Export a built-in box in each format, to show the install can do what builds need."""
+    import FreeCAD
+
+    doc = FreeCAD.newDocument("smoke")
+    try:
+        box = doc.addObject("Part::Box", "SmokeBox")
+        doc.recompute()
+        for format_name in request["formats"]:
+            path = os.path.join(request["directory"], f"smoke.{format_name}")
+            event: dict[str, Any] = {"event": protocol.EVENT_SMOKE, "format": format_name}
+            try:
+                target = _smoke_page(doc, box) if format_name == "pdf" else box
+                get_exporter(format_name).write(doc, target, path, {})
+                check_written(path)
+                event.update(status="ok", detail=f"{os.path.getsize(path)} bytes")
+            except _SkipFormat as skipped:
+                event.update(status="skip", detail=str(skipped))
+            except Exception as error:  # noqa: BLE001 - report what this install cannot do
+                event.update(status="fail", detail=f"{type(error).__name__}: {error}")
+            _emit(sink, event)
+    finally:
+        FreeCAD.closeDocument(doc.Name)
+
+
 def main() -> None:
     import FreeCAD
 
@@ -157,9 +228,15 @@ def main() -> None:
                 _run_verify(request, sink)  # type: ignore[arg-type]
             elif mode == protocol.MODE_INSPECT:
                 _run_inspect(request, sink)  # type: ignore[arg-type]
+            elif mode == protocol.MODE_SMOKE:
+                _run_smoke(request, sink)  # type: ignore[arg-type]
             else:
                 _emit(sink, verify.problem("worker", "error", f"unknown mode '{mode}'"))
         except Exception as error:  # noqa: BLE001 - report instead of dying silently
             _emit(sink, {**verify.problem("worker", "error", f"{type(error).__name__}: {error}"),
                          "traceback": traceback.format_exc()})
         _emit(sink, {"event": protocol.EVENT_DONE})
+    if FreeCAD.GuiUp:  # the GUI would otherwise sit in its event loop forever
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(0)

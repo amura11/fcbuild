@@ -35,6 +35,20 @@ class StagedWrites:
         self._committed = True
         self._remove_staging_dirs()
 
+    @property
+    def created_dirs(self) -> list[str]:
+        """The directories this object had to create, parents first."""
+        return list(self._created_dirs)
+
+    def release(self) -> list[tuple[str, str]]:
+        """Leave the staged files where they are and hand back (staged, final) pairs.
+
+        For a variant whose outputs come from two passes: only the orchestrator knows whether
+        both passes succeeded, so it moves the files into place (or removes them) afterwards.
+        """
+        self._committed = True  # nothing for __exit__ to discard
+        return list(self._staged)
+
     def discard(self) -> None:
         for staged, _ in self._staged:
             if os.path.exists(staged):

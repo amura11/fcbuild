@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, TextIO
 
+from fcbuild import __version__
+from fcbuild.locations import line_of
 from fcbuild.problems import ConfigProblem
 from fcbuild.runner import SourceOutcome
 
@@ -101,3 +105,88 @@ def _property_rows(rows: list[tuple[str, dict[str, Any]]]) -> list[str]:
         + (f"  [bound: {prop['bound']}]" if prop["bound"] else "")
         for path, prop in rows
     ]
+
+
+def _annotated(problems: Sequence[ConfigProblem], config_file: Path | None) -> list[dict[str, Any]]:
+    """Each problem as a plain dict, with the config file and line it belongs to when known."""
+    try:
+        text = config_file.read_text(encoding="utf-8") if config_file is not None else None
+    except OSError:
+        text = None
+    file = os.path.relpath(config_file).replace(os.sep, "/") if config_file is not None else None
+    return [
+        {"severity": problem.severity, "location": problem.location, "message": problem.message,
+         "file": file if text is not None else None,
+         "line": line_of(text, problem.location) if text is not None else None}
+        for problem in problems
+    ]
+
+
+def format_verify_json(
+    problems: Sequence[ConfigProblem], level: str, exit_code: int, freecad_version: str | None,
+    config_file: Path | None,
+) -> str:
+    errors = sum(problem.severity == "error" for problem in problems)
+    return json.dumps({
+        "fcbuild": __version__, "level": level, "ok": exit_code == 0, "exit_code": exit_code,
+        "freecad": freecad_version,
+        "summary": {"errors": errors, "warnings": len(problems) - errors},
+        "problems": _annotated(problems, config_file),
+    }, indent=2)
+
+
+def _escape(value: str, is_property: bool = False) -> str:
+    """GitHub's workflow-command escaping (messages and `key=value` properties differ)."""
+    escaped = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return escaped.replace(":", "%3A").replace(",", "%2C") if is_property else escaped
+
+
+def format_verify_github(problems: Sequence[ConfigProblem], config_file: Path | None) -> str:
+    """One `::error file=...,line=...::message` line per problem; GitHub shows them inline on PRs."""
+    lines: list[str] = []
+    for item in _annotated(problems, config_file):
+        properties = []
+        if item["file"] is not None:
+            properties.append(f"file={_escape(item['file'], True)}")
+        if item["line"] is not None:
+            properties.append(f"line={item['line']}")
+        properties.append("title=" + _escape("fcbuild", True))
+        command = "error" if item["severity"] == "error" else "warning"
+        message = _escape(f"{item['location']}: {item['message']}")
+        lines.append(f"::{command} {','.join(properties)}::{message}")
+    errors = sum(problem.severity == "error" for problem in problems)
+    lines.append(f"fcbuild verify: {errors} error(s), {len(problems) - errors} warning(s)")
+    return "\n".join(lines)
+
+
+class VerifyReporter:
+    """Where `verify` sends its findings: straight to the terminal, or collected as JSON/GitHub."""
+
+    def __init__(self, output_format: str, level: str) -> None:
+        self.output_format = output_format
+        self.level = level
+        self.config_file: Path | None = None
+        self.freecad_version: str | None = None
+        self._collected: list[ConfigProblem] = []
+
+    @property
+    def machine(self) -> bool:
+        return self.output_format != "human"
+
+    def problems(self, items: Sequence[ConfigProblem]) -> None:
+        if self.machine:
+            self._collected.extend(items)
+        else:
+            print_problems(items)
+
+    def note(self, text: str, error: bool = False) -> None:
+        """A human-readable status line; machine formats carry the same facts in the problems."""
+        if not self.machine:
+            print(text, file=sys.stderr if error else sys.stdout)
+
+    def finish(self, exit_code: int) -> None:
+        if self.output_format == "json":
+            print(format_verify_json(
+                self._collected, self.level, exit_code, self.freecad_version, self.config_file))
+        elif self.output_format == "github":
+            print(format_verify_github(self._collected, self.config_file))

@@ -85,7 +85,7 @@
           "$ref": "#/definitions/emptyOptions"
         },
         "png": {
-          "$ref": "#/definitions/emptyOptions"
+          "$ref": "#/definitions/pngOptions"
         }
       },
       "description": "Per-format options, keyed by format name."
@@ -217,7 +217,7 @@
           "$ref": "#/definitions/emptyOptions"
         },
         "png": {
-          "$ref": "#/definitions/emptyOptions"
+          "$ref": "#/definitions/pngOptions"
         }
       }
     },
@@ -282,6 +282,46 @@
         }
       },
       "description": "Tessellation settings (millimetres / radians)."
+    },
+    "pngOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192,
+          "description": "Image width in pixels (default 1024)."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 8192,
+          "description": "Image height in pixels (default 768)."
+        },
+        "view": {
+          "enum": [
+            "isometric",
+            "front",
+            "rear",
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ],
+          "description": "Camera direction (default isometric)."
+        },
+        "background": {
+          "enum": [
+            "white",
+            "black",
+            "transparent",
+            "current"
+          ],
+          "description": "Background colour (default white); 'current' uses FreeCAD's own."
+        }
+      },
+      "description": "Render settings for png output: the object alone, fitted to the picture."
     }
   }
 }

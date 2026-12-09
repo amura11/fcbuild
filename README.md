@@ -4,21 +4,62 @@ A declarative build tool for FreeCAD: one YAML file says which `.FCStd` sources 
 parameters to set per variant, and which objects to export. See the
 [design doc](<FreeCAD Build System — Design Doc.md>) and the [build phases](PHASES.md).
 
-**Status:** early development (Phases 0-5 done; see PHASES.md). Works locally. The Dockerfile, GitHub
+**Status:** early development (Phases 0-6 done; see PHASES.md). Works locally. The Dockerfile, GitHub
 Action and the CI/release workflows are written but have not been run (they need Docker and GitHub),
 and nothing is published yet; see "Publishing" below.
 
 ```bash
 fcbuild init [--ci github]            # starter fcbuild.yaml (and a GitHub workflow)
 fcbuild inspect cad/enclosure.FCStd   # the names you can use in the config (--all for more)
-fcbuild verify                        # check the config against the models (--level schema needs no FreeCAD)
+fcbuild verify                        # check the config against the models (--level schema|model|deep)
+fcbuild verify --format github        # ::error annotations for CI (or --format json)
 fcbuild list                          # variants x outputs that would be produced
-fcbuild build [name[:variant]]        # build, then write build/manifest.json
+fcbuild build [name[:variant]]        # build, then write build/manifest.json (--no-cache rebuilds all)
+fcbuild doctor                        # find FreeCAD, print versions, run a smoke export
 fcbuild self-update                   # update (script installs); other installs print the right command
 ```
 
-Exit codes: 0 success, 1 build or verify failure, 2 bad config or usage. Not done yet: the
-`deep` verify level, caching, PDF/PNG output, JSON/GitHub report formats.
+Exit codes: 0 success, 1 build or verify failure, 2 bad config or usage.
+
+## Verify levels and report formats
+
+| Level | Needs FreeCAD | What it checks |
+| --- | --- | --- |
+| `schema` | no | the YAML against the JSON Schema, variant filters, output path collisions, `requires:` |
+| `model` (default) | yes | sources open; parameter paths, units and bindings; output objects and pages exist |
+| `deep` | yes | a true dry run: every variant is applied and recomputed, each exported shape is valid with the expected solid count; nothing is written |
+
+`deep` runs after `model` passes (its errors would otherwise repeat as recompute failures).
+`--format json` prints one document (`ok`, `summary`, and `problems` each with `file` and `line`);
+`--format github` prints `::error file=...,line=...` lines that GitHub shows inline on pull requests.
+Both put everything on stdout and keep the human text off the terminal.
+
+## Caching
+
+`build` skips a variant whose outputs are already up to date. Its cache key, stored in
+`build/manifest.json`, hashes the source file's bytes, the variant's parameters, every export's
+object, format, options and destination, and the fcbuild and FreeCAD versions. Deleting or editing
+an output rebuilds it. The key cannot see files a model links to (external references, imported
+STEP files): use `build --no-cache` after changing those.
+
+## PDF and PNG output
+
+```yaml
+outputs:
+  - objects: [Body]
+    formats: [step, png]
+    png: {width: 1024, height: 768, view: isometric, background: white}
+  - pages: [Sheet1]          # a TechDraw page
+    formats: [pdf]
+```
+
+`pdf` exports TechDraw pages and `png` renders one object alone, fitted to the picture (`view` is
+`isometric`, `front`, `rear`, `top`, `bottom`, `left` or `right`; `background` is `white`, `black`,
+`transparent` or `current`). Both need FreeCAD's GUI program, which runs in a second pass under
+`xvfb-run` (Linux needs `xvfb`; the Docker image has it), with its own throwaway home directory so
+your FreeCAD preferences are neither read nor changed. A variant is only written once every pass
+succeeded, so a failed PDF never leaves its STEP file behind. `fcbuild doctor` shows whether this
+stage works on your machine; builds that use no pdf or png never need it.
 
 ## Install
 

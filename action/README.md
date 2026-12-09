@@ -7,7 +7,8 @@ A thin wrapper around the `ghcr.io/amura11/fcbuild` image. This folder is the so
 - uses: actions/checkout@v4
 - uses: amura11/fcbuild-action@v0
   with:
-    command: build          # or verify
+    command: build          # or verify (problems are annotated inline on the pull request)
+    level: model            # verify only: schema | model | deep
     config: fcbuild.yaml
     variant: ""             # all; or "enclosure" / "enclosure:small"
     freecad: "1.1"          # which FreeCAD series (image tag)

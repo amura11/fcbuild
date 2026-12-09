@@ -226,9 +226,12 @@ def test_object_without_shape_is_rejected(freecad: FreeCADInstall, tmp_path: Pat
     assert not (tmp_path / "build").exists()
 
 
-def test_page_exports_are_not_available_yet(freecad: FreeCADInstall, tmp_path: Path) -> None:
-    results = run(freecad, tmp_path, box(extra="outputs: {pages: [Page], formats: [pdf]}"))
-    assert any("not implemented" in error for error in results["part:default"].errors)
+def test_a_pdf_target_must_be_a_techdraw_page(
+    gui_freecad: FreeCADInstall, tmp_path: Path
+) -> None:
+    results = run(gui_freecad, tmp_path, box(extra="outputs: {pages: [Spreadsheet], formats: [pdf]}"))
+    assert any("not a TechDraw page" in error for error in results["part:default"].errors)
+    assert not (tmp_path / "build").exists()
 
 
 def test_unopenable_source_fails_that_variant(freecad: FreeCADInstall, tmp_path: Path) -> None:

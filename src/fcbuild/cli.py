@@ -12,6 +12,7 @@ from fcbuild.commands import (
     EXIT_OK,
     EXIT_USAGE,
     run_build,
+    run_doctor,
     run_init,
     run_inspect,
     run_list,
@@ -25,7 +26,7 @@ __all__ = ["EXIT_FAILURE", "EXIT_OK", "EXIT_USAGE", "build_parser", "main"]
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "list": run_list, "verify": run_verify, "build": run_build, "inspect": run_inspect,
-    "init": run_init, "self-update": run_self_update,
+    "init": run_init, "self-update": run_self_update, "doctor": run_doctor,
 }
 
 
@@ -43,6 +44,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     build = subcommands.add_parser("build", help="build all outputs, or one build[:variant]")
     build.add_argument("target", nargs="?", help="build or build:variant")
+    build.add_argument("--no-cache", action="store_true",
+                       help="rebuild everything, even outputs that are already up to date")
     build.add_argument("-v", "--verbose", action="store_true",
                        help="show tracebacks and FreeCAD's own output for failures")
 
@@ -53,6 +56,9 @@ def build_parser() -> argparse.ArgumentParser:
     inspect = subcommands.add_parser("inspect", help="dump objects, aliases and VarSet properties")
     inspect.add_argument("source", type=Path, help="an .FCStd file")
     inspect.add_argument("--all", action="store_true", help="also list other objects' properties")
+
+    subcommands.add_parser(
+        "doctor", help="find FreeCAD, print versions and run a smoke export")
 
     init = subcommands.add_parser("init", help="write a starter fcbuild.yaml (and CI workflow)")
     init.add_argument("--ci", choices=["github"], help="also write a starter CI workflow")

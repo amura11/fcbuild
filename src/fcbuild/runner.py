@@ -6,9 +6,12 @@ crashes or times out fails its unfinished variants; it never takes this process 
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -33,6 +36,8 @@ class VariantOutcome:
     warnings: tuple[str, ...]
     written: tuple[Path, ...]
     traceback: str | None = None
+    staged: tuple[tuple[str, str], ...] = ()  # (staged, final) files awaiting commit
+    created_dirs: tuple[str, ...] = ()  # directories made for them, removed again if discarded
 
 
 @dataclass(frozen=True)
@@ -48,23 +53,32 @@ class SourceOutcome:
 
 
 def run_plan(
-    freecad: FreeCADInstall, plan: Plan, timeout_seconds: float = 600
+    freecad: FreeCADInstall, plan: Plan, timeout_seconds: float = 600, dry_run: bool = False
 ) -> list[SourceOutcome]:
-    """Run every job, one worker per source file, in plan order."""
+    """Run every job, one worker per source file, in plan order.
+
+    With `dry_run` each variant is applied, recomputed and validated but nothing is written.
+    """
     by_source: dict[Path, list[Job]] = {}
     for job in plan.jobs:
         by_source.setdefault(job.source, []).append(job)
     return [
-        run_source(freecad, source, jobs, timeout_seconds) for source, jobs in by_source.items()
+        run_source(freecad, source, jobs, timeout_seconds, dry_run)
+        for source, jobs in by_source.items()
     ]
 
 
-def build_request(source: Path, jobs: Sequence[Job], result_path: Path) -> protocol.JobRequest:
+def build_request(
+    source: Path, jobs: Sequence[Job], result_path: Path, dry_run: bool = False,
+    defer_commit: bool = False,
+) -> protocol.JobRequest:
     return {
         "protocol": protocol.PROTOCOL_VERSION,
         "mode": protocol.MODE_BUILD,
         "source": str(source),
         "result_path": str(result_path),
+        "dry_run": dry_run,
+        "defer_commit": defer_commit,
         "variants": [
             {
                 "id": job.label,
@@ -96,10 +110,52 @@ class WorkerRun:
     freecad_version: str | None
 
 
+def gui_stage_problem(freecad: FreeCADInstall) -> str | None:
+    """Why pdf and png output cannot be produced with this FreeCAD here, or None if it can."""
+    if freecad.gui_executable is None:
+        return ("pdf and png output need the FreeCAD GUI program beside FreeCADCmd, "
+                "and none was found")
+    if sys.platform.startswith("linux") and shutil.which("xvfb-run") is None:
+        return "pdf and png output need a virtual display: install xvfb (xvfb-run was not found)"
+    return None
+
+
+def _worker_command(
+    freecad: FreeCADInstall, entry_script: Path, gui: bool
+) -> tuple[list[str], dict[str, str]]:
+    """The command line and environment that start a worker (GUI ones under a virtual display)."""
+    if not gui:
+        return [str(freecad.executable), str(entry_script)], {}
+    assert freecad.gui_executable is not None  # callers check gui_stage_problem first
+    command = [str(freecad.gui_executable), str(entry_script)]
+    if not sys.platform.startswith("linux"):
+        return command, {}
+    # Qt would otherwise pick up the desktop's Wayland socket instead of the virtual display.
+    environment = {"QT_QPA_PLATFORM": "xcb"}
+    return ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *command], environment
+
+
+def _private_user_directories(work_dir: Path) -> dict[str, str]:
+    """A throwaway home for the GUI program, so a build neither depends on nor changes the user's
+    FreeCAD preferences (and a newer FreeCAD cannot stop at a first-run dialog over an older
+    FreeCAD's settings). Windows keeps FreeCAD's settings elsewhere and is left alone."""
+    if sys.platform.startswith("win"):
+        return {}
+    home = work_dir / "home"
+    home.mkdir()
+    return {
+        "HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"),
+        "XDG_DATA_HOME": str(home / ".local" / "share"), "XDG_CACHE_HOME": str(home / ".cache"),
+    }
+
+
 def execute_worker(
-    freecad: FreeCADInstall, request: Mapping[str, Any], timeout_seconds: float
+    freecad: FreeCADInstall, request: Mapping[str, Any], timeout_seconds: float, gui: bool = False
 ) -> WorkerRun:
-    """Run one worker with `request` (plus a result path) and read back what it reported."""
+    """Run one worker with `request` (plus a result path) and read back what it reported.
+
+    `gui` runs it in the GUI program under a virtual display, for pdf and png output.
+    """
     with tempfile.TemporaryDirectory(prefix="fcbuild-") as work_dir_name:
         work_dir = Path(work_dir_name)
         result_path = work_dir / "result.jsonl"
@@ -110,11 +166,17 @@ def execute_worker(
 
         log = ""
         failure: str | None
+        command, extra_environment = _worker_command(freecad, entry_script, gui)
+        environment = {**os.environ, **extra_environment}
+        if gui:
+            environment.pop("WAYLAND_DISPLAY", None)
+            environment.update(_private_user_directories(work_dir))
+        environment[JOB_ENV_VAR] = str(job_path)
+        environment[WORKER_ROOT_ENV_VAR] = str(work_dir)
         try:
             completed = subprocess.run(
-                [str(freecad.executable), str(entry_script)],
-                env={**os.environ, JOB_ENV_VAR: str(job_path), WORKER_ROOT_ENV_VAR: str(work_dir)},
-                capture_output=True, text=True, timeout=timeout_seconds, check=False,
+                command, env=environment, capture_output=True, text=True,
+                timeout=timeout_seconds, check=False,
             )
             log = completed.stdout + completed.stderr
             failure = f"worker died (exit code {completed.returncode})"
@@ -140,16 +202,111 @@ def log_hint(run: WorkerRun) -> str:
     return f" (no output from the worker; FreeCAD said: {tail[-300:]})" if tail else ""
 
 
+def _only(jobs: Sequence[Job], gui: bool) -> list[Job]:
+    """Each job reduced to its gui (or headless) exports; jobs left with none are dropped."""
+    reduced = [
+        dataclasses.replace(job, exports=tuple(
+            export for export in job.exports if (export.format in protocol.GUI_FORMATS) == gui))
+        for job in jobs
+    ]
+    return [job for job in reduced if job.exports]
+
+
 def run_source(
-    freecad: FreeCADInstall, source: Path, jobs: Sequence[Job], timeout_seconds: float = 600
+    freecad: FreeCADInstall, source: Path, jobs: Sequence[Job], timeout_seconds: float = 600,
+    dry_run: bool = False,
 ) -> SourceOutcome:
-    run = execute_worker(freecad, build_request(source, jobs, Path()), timeout_seconds)
+    """Build every job of one source: a headless pass, then (if needed) a GUI pass.
+
+    A variant that needs both passes is only moved into place once both succeeded, so a failed
+    pdf never leaves its step file behind.
+    """
+    headless_jobs = list(jobs) if dry_run else _only(jobs, gui=False)
+    gui_jobs = [] if dry_run else _only(jobs, gui=True)
+    defer = bool(gui_jobs)  # the orchestrator commits, once it knows how both passes went
+
+    outcomes: dict[str, list[VariantOutcome]] = {job.label: [] for job in jobs}
+    logs: list[str] = []
+    version: str | None = None
+
+    if headless_jobs:
+        run = execute_worker(
+            freecad, build_request(source, headless_jobs, Path(), dry_run, defer), timeout_seconds)
+        logs.append(run.log)
+        version = run.freecad_version
+        for outcome in _outcomes(headless_jobs, run.events, run.failure and run.failure + log_hint(run)):
+            outcomes[outcome.label].append(outcome)
+
+    healthy = {label for label, parts in outcomes.items() if all(part.ok for part in parts)}
+    gui_jobs = [job for job in gui_jobs if job.label in healthy]  # no point rendering a failure
+    if gui_jobs:
+        problem = gui_stage_problem(freecad)
+        if problem is not None:
+            for job in gui_jobs:
+                outcomes[job.label].append(VariantOutcome(job.label, False, (problem,), (), ()))
+        else:
+            run = execute_worker(
+                freecad, build_request(source, gui_jobs, Path(), dry_run, defer), timeout_seconds,
+                gui=True)
+            logs.append(run.log)
+            version = version or run.freecad_version
+            for outcome in _outcomes(gui_jobs, run.events, run.failure and run.failure + log_hint(run)):
+                outcomes[outcome.label].append(outcome)
+
+    merged = [_merge(job.label, outcomes[job.label], defer) for job in jobs]
     return SourceOutcome(
-        source=source,
-        variants=tuple(_outcomes(jobs, run.events, run.failure and run.failure + log_hint(run))),
-        freecad_version=run.freecad_version,
-        log=run.log,
-    )
+        source=source, variants=tuple(merged), freecad_version=version, log="\n".join(logs))
+
+
+def _merge(label: str, parts: list[VariantOutcome], deferred: bool) -> VariantOutcome:
+    """Combine a variant's per-pass outcomes; commit or discard its staged files if deferred."""
+    ok = all(part.ok for part in parts)
+    errors = [error for part in parts for error in part.errors]
+    staged = [pair for part in parts for pair in part.staged]
+    written = [path for part in parts for path in part.written]
+    created = [directory for part in parts for directory in part.created_dirs]
+    if deferred and ok:
+        try:
+            written = _commit(staged)
+        except OSError as error:
+            ok = False
+            errors.append(f"could not move the finished files into place: {error}")
+            _discard(staged, created)
+    elif deferred:
+        _discard(staged, created)
+    return VariantOutcome(
+        label=label, ok=ok, errors=tuple(errors),
+        warnings=tuple(warning for part in parts for warning in part.warnings),
+        written=tuple(written), traceback=next((p.traceback for p in parts if p.traceback), None))
+
+
+def _commit(staged: Sequence[tuple[str, str]]) -> list[Path]:
+    for staged_path, final_path in staged:
+        os.replace(staged_path, final_path)
+    _remove_empty_staging_dirs(staged)
+    return [Path(final_path) for _, final_path in staged]
+
+
+def _discard(staged: Sequence[tuple[str, str]], created_dirs: Sequence[str]) -> None:
+    for staged_path, _ in staged:
+        try:
+            os.remove(staged_path)
+        except OSError:
+            pass
+    _remove_empty_staging_dirs(staged)
+    for directory in reversed(created_dirs):  # a failed variant leaves no empty folders either
+        try:
+            os.rmdir(directory)
+        except OSError:
+            pass
+
+
+def _remove_empty_staging_dirs(staged: Sequence[tuple[str, str]]) -> None:
+    for directory in {os.path.dirname(staged_path) for staged_path, _ in staged}:
+        try:
+            os.rmdir(directory)
+        except OSError:
+            pass
 
 
 @dataclass(frozen=True)
@@ -178,6 +335,34 @@ def verify_source(
         problems.append(WorkerProblem(
             document_location, "error", f"checking this file: {run.failure}{log_hint(run)}"))
     return problems, run
+
+
+@dataclass(frozen=True)
+class SmokeResult:
+    format: str
+    status: str  # "ok", "fail" or "skip"
+    detail: str
+
+
+def smoke_test(
+    freecad: FreeCADInstall, formats: Sequence[str], gui: bool = False, timeout_seconds: float = 300
+) -> tuple[list[SmokeResult], str | None]:
+    """Export a built-in box in each format. Returns (one result per format, why it stopped early)."""
+    with tempfile.TemporaryDirectory(prefix="fcbuild-smoke-") as directory:
+        request: protocol.SmokeRequest = {
+            "protocol": protocol.PROTOCOL_VERSION, "mode": protocol.MODE_SMOKE,
+            "result_path": "", "directory": directory, "formats": list(formats),
+        }
+        run = execute_worker(freecad, request, timeout_seconds, gui=gui)
+    results = [
+        SmokeResult(event["format"], event["status"], event["detail"])
+        for event in run.events if event.get("event") == protocol.EVENT_SMOKE
+    ]
+    for name in formats:
+        if not any(result.format == name for result in results):
+            reason = (run.failure or "no result") + log_hint(run)
+            results.append(SmokeResult(name, "fail", reason))
+    return results, run.failure
 
 
 def inspect_source(
@@ -240,7 +425,9 @@ def _outcomes(
                 label=job.label, ok=bool(result["ok"]), errors=tuple(result["errors"]),
                 warnings=tuple(result["warnings"]),
                 written=tuple(Path(path) for path in result["written"]),
-                traceback=result.get("traceback")))
+                traceback=result.get("traceback"),
+                staged=tuple((pair[0], pair[1]) for pair in result.get("staged", [])),
+                created_dirs=tuple(result.get("created_dirs", []))))
             continue
         if job.label == in_flight:
             reason = f"{failure or 'worker stopped'} while building this variant"

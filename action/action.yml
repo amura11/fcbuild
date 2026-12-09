@@ -12,6 +12,9 @@ inputs:
   config:
     description: Path to the config file, relative to the workspace.
     default: fcbuild.yaml
+  level:
+    description: "For verify: schema, model or deep (a dry run that recomputes every variant)."
+    default: model
   variant:
     description: "For build: a build or build:variant to limit the run. Empty builds everything."
     default: ""
@@ -41,6 +44,7 @@ runs:
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_VARIANT: ${{ inputs.variant }}
+        INPUT_LEVEL: ${{ inputs.level }}
         INPUT_FREECAD: ${{ inputs.freecad }}
         INPUT_VERSION: ${{ inputs.fcbuild-version }}
       run: |
@@ -53,6 +57,10 @@ runs:
         arguments=(--config "$INPUT_CONFIG" "$INPUT_COMMAND")
         if [ "$INPUT_COMMAND" = build ] && [ -n "$INPUT_VARIANT" ]; then
           arguments+=("$INPUT_VARIANT")
+        fi
+        if [ "$INPUT_COMMAND" = verify ]; then
+          # GitHub annotations: problems show up inline on the pull request's changed lines.
+          arguments+=(--level "$INPUT_LEVEL" --format github)
         fi
         echo "Running ${image}: fcbuild ${arguments[*]}"
         # Run as the runner's own user so files written to the workspace are not owned by root.

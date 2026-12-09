@@ -31,6 +31,12 @@ EVENT_INSPECT = "inspect"  # inspect mode: {"document": {...}}
 MODE_BUILD = "build"
 MODE_VERIFY = "verify"
 MODE_INSPECT = "inspect"
+MODE_SMOKE = "smoke"  # `fcbuild doctor`: export a tiny built-in model in every format
+EVENT_SMOKE = "smoke"  # smoke mode: {"format", "ok", "detail"}
+
+# Formats that need FreeCAD's GUI modules (TechDraw, the 3D view), so they run in a second pass
+# under a virtual display instead of in FreeCADCmd.
+GUI_FORMATS = frozenset({"pdf", "png"})
 
 CHECK_PARAMETER = "parameter"
 CHECK_OBJECT = "object"
@@ -61,6 +67,8 @@ class JobRequest(TypedDict):
     source: str
     result_path: str
     variants: list[VariantRequest]
+    dry_run: bool  # apply, recompute and validate everything, but write no files
+    defer_commit: bool  # stage files and report them; the orchestrator moves them into place
 
 
 class VariantResult(TypedDict):
@@ -69,7 +77,9 @@ class VariantResult(TypedDict):
     ok: bool
     errors: list[str]
     warnings: list[str]
-    written: list[str]
+    written: list[str]  # files now in place
+    staged: list[list[str]]  # [staged path, final path] pairs awaiting the orchestrator's commit
+    created_dirs: list[str]  # directories the worker made for them, parents first
     traceback: str | None
 
 
@@ -95,3 +105,11 @@ class InspectRequest(TypedDict):
     mode: str  # MODE_INSPECT
     source: str
     result_path: str
+
+
+class SmokeRequest(TypedDict):
+    protocol: int
+    mode: str  # MODE_SMOKE
+    result_path: str
+    directory: str  # scratch directory to write into
+    formats: list[str]
