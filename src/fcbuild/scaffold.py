@@ -7,7 +7,8 @@ from pathlib import Path
 from fcbuild import __version__
 from fcbuild.versions import parse_version
 
-SCHEMA_URL = "https://raw.githubusercontent.com/amura11/fcbuild/main/src/fcbuild/fcbuild.schema.json"
+# Stable per config-format version (`version: 1`); the docs site publishes it.
+SCHEMA_URL = "https://amura11.github.io/fcbuild/schema/v1/fcbuild.schema.json"
 ACTION = "amura11/fcbuild-action@v0"
 CONFIG_PATH = Path("fcbuild.yaml")
 GITHUB_WORKFLOW_PATH = Path(".github") / "workflows" / "fcbuild.yml"

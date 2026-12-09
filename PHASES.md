@@ -77,7 +77,7 @@ Conventions that apply to every phase (from the design doc): type hints everywhe
 
 ## Phase 6 — Polish
 
-**Goal:** the remaining v1 features. *(Built; awaiting sign-off.)*
+**Goal:** the remaining v1 features. *(Done and committed.)*
 
 - `verify --level deep` (true dry run)
 - `cache` keyed on source bytes + params + options + versions
@@ -87,7 +87,12 @@ Conventions that apply to every phase (from the design doc): type hints everywhe
 
 ## Phase 7 — 1.0
 
-- Docs site, versioned schema URL, PyPI release (claim `fcbuild` early with a 0.0.1 — can be done any time after Phase 0)
+**Goal:** what a public 1.0 needs beyond the code. *(Built; awaiting sign-off. The release itself is yours.)*
+
+- Docs site: MkDocs pages in `docs/`, published to GitHub Pages by `.github/workflows/docs.yml`
+- Versioned schema URL: `https://amura11.github.io/fcbuild/schema/v1/fcbuild.schema.json` (named for the config `version`), set as the schema's `$id` and written by `init`
+- `CHANGELOG.md`
+- PyPI release: the workflow exists; the version bump to 1.0.0 and the tag are left for you (see `docs/releasing.md`)
 
 ---
 

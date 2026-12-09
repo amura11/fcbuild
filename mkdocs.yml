@@ -1,0 +1,21 @@
+site_name: fcbuild
+site_description: Declarative build tool for FreeCAD models
+site_url: https://amura11.github.io/fcbuild/
+repo_url: https://github.com/amura11/fcbuild
+docs_dir: docs
+theme:
+  name: material
+  features: [navigation.sections, content.code.copy]
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Configuration: configuration.md
+  - Commands: commands.md
+  - Verify: verify.md
+  - Outputs and caching: outputs.md
+  - CI: ci.md
+  - Releasing: releasing.md
+markdown_extensions:
+  - tables
+  - admonition
+  - pymdownx.superfences

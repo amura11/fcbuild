@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://amura11.github.io/fcbuild/schema/v1/fcbuild.schema.json",
   "title": "fcbuild configuration",
   "type": "object",
   "required": [

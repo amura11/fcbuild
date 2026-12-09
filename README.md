@@ -2,9 +2,10 @@
 
 A declarative build tool for FreeCAD: one YAML file says which `.FCStd` sources to open, which
 parameters to set per variant, and which objects to export. See the
+[documentation](https://amura11.github.io/fcbuild/) (source in [docs/](docs/)), the
 [design doc](<FreeCAD Build System — Design Doc.md>) and the [build phases](PHASES.md).
 
-**Status:** early development (Phases 0-6 done; see PHASES.md). Works locally. The Dockerfile, GitHub
+**Status:** early development (Phases 0-7 built; see PHASES.md). Works locally. The Dockerfile, GitHub
 Action and the CI/release workflows are written but have not been run (they need Docker and GitHub),
 and nothing is published yet; see "Publishing" below.
 

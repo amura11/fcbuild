@@ -18,7 +18,7 @@ from fcbuild import __version__
 from fcbuild.cli import EXIT_OK, main
 from fcbuild.config import load_config
 from fcbuild.freecad_locator import FreeCADInstall
-from fcbuild.scaffold import ACTION, SCHEMA_URL
+from fcbuild.scaffold import ACTION
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -111,11 +111,6 @@ def test_workflows_pin_actions_to_major_versions() -> None:
         for line in (ROOT / ".github" / "workflows" / name).read_text().splitlines():
             if "uses:" in line:
                 assert re.search(r"@(v\d+|release/v\d+)\s*$", line), f"{name}: unpinned: {line.strip()}"
-
-
-def test_schema_url_points_at_a_real_file() -> None:
-    assert SCHEMA_URL.endswith("src/fcbuild/fcbuild.schema.json")
-    assert (ROOT / "src" / "fcbuild" / "fcbuild.schema.json").is_file()
 
 
 def test_taskfile_tasks_run_commands_that_exist() -> None:
