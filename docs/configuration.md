@@ -8,7 +8,7 @@ found in the current directory or a parent; `--config` overrides.
 version: 1
 
 requires:
-  fcbuild: ">=1.0,<2"
+  fcbuild: ">=0.1,<0.2"
   freecad: ">=1.0,<1.2"
 
 defaults:

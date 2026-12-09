@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
+
+First usable release; the config format (`version: 1`) may still change before 1.0.
 
 - Docs site (MkDocs, published to GitHub Pages) and a stable schema URL per config version:
   `https://amura11.github.io/fcbuild/schema/v1/fcbuild.schema.json`. `fcbuild init` now writes it.
