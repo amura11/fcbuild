@@ -14,7 +14,7 @@
 ```
 
 The action wraps the Docker image
-`ghcr.io/amura11/fcbuild:<fcbuild version>-freecad<series>` (for example `0.1.0-freecad1.1`; also
+`ghcr.io/amura11/fcbuild:<fcbuild version>-freecad<series>` (for example `0.2.0-freecad1.1`; also
 `latest-freecad1.1` and `latest`). `verify` runs with `--format github`, so problems appear inline
 on the pull request.
 

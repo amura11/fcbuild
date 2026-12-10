@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - The build cache now follows links to other `.FCStd` files (a shared parameters document, for
   example), including links of links, and rebuilds when any of them changes. Each manifest entry
