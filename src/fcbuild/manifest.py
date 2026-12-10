@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from fcbuild.cache import KEY_FIELD, job_key, relative_posix, sha256_of
+from fcbuild.cache import KEY_FIELD, dependency_hashes, job_key, relative_posix, sha256_of
 from fcbuild.plan import Job, Plan
 
 MANIFEST_VERSION = 1
@@ -32,6 +32,7 @@ def _entry(
     return {
         "source": relative_posix(job.source, base_dir),
         "source_sha256": sha256_of(job.source),
+        "dependencies": dependency_hashes(job.source, base_dir),
         KEY_FIELD: job_key(job, base_dir, fcbuild_version, freecad_version),
         "parameters": dict(job.parameters),
         "fcbuild": fcbuild_version,

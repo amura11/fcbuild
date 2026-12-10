@@ -39,9 +39,10 @@ Both put everything on stdout and keep the human text off the terminal.
 
 `build` skips a variant whose outputs are already up to date. Its cache key, stored in
 `build/manifest.json`, hashes the source file's bytes, the variant's parameters, every export's
-object, format, options and destination, and the fcbuild and FreeCAD versions. Deleting or editing
-an output rebuilds it. The key cannot see files a model links to (external references, imported
-STEP files): use `build --no-cache` after changing those.
+object, format, options and destination, and the fcbuild and FreeCAD versions. It also covers every
+`.FCStd` the source links to (such as a shared `parameters.FCStd`), directly or transitively.
+Deleting or editing an output rebuilds it. The key cannot see files that are not FreeCAD links
+(imported STEP files, spreadsheet imports): use `build --no-cache` after changing those.
 
 ## PDF and PNG output
 

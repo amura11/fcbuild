@@ -28,8 +28,10 @@ machines.
 `build` skips a variant whose outputs are up to date. The cache key, stored in
 `build/manifest.json`, hashes the source bytes, the variant's parameters, every export's object,
 format, options and destination, and the fcbuild and FreeCAD versions. Deleting or editing an output
-rebuilds it. The key cannot see files a model links to (external references, imported STEP files);
-use `build --no-cache` after changing those.
+rebuilds it. The key also covers every `.FCStd` the source links to, directly or through other linked
+files (such as a shared `parameters.FCStd`), so editing a linked document rebuilds the parts that use
+it. It cannot see files that are not FreeCAD links (imported STEP files, spreadsheet imports); use
+`build --no-cache` after changing those.
 
 ## Manifest and reproducibility
 
