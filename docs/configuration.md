@@ -11,6 +11,8 @@ requires:
   fcbuild: ">=0.1,<0.2"
   freecad: ">=1.0,<1.2"
 
+manifest: build/manifest.json       # optional: where `build` records outputs and cache keys
+
 defaults:
   output_dir: build/{build}/{variant}
   formats:

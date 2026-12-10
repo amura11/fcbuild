@@ -11,7 +11,7 @@ from fcbuild import __version__
 from fcbuild.cache import split_by_freshness
 from fcbuild.config import Config, find_config, load_config
 from fcbuild.freecad_locator import FreeCADInstall, FreeCADNotFoundError, locate_freecad
-from fcbuild.manifest import MANIFEST_RELATIVE_PATH, load_manifest, update_manifest
+from fcbuild.manifest import load_manifest, update_manifest
 from fcbuild.plan import Job, Plan, make_plan
 from fcbuild.problems import ConfigError, ConfigProblem
 from fcbuild.report import (
@@ -156,7 +156,7 @@ def run_build(arguments: argparse.Namespace) -> int:
         _error(f"cannot build: {gui_problem}")
         return EXIT_USAGE
 
-    manifest_path = config.base_dir / MANIFEST_RELATIVE_PATH
+    manifest_path = config.manifest_file
     stale: list[Job] = list(plan.jobs)
     fresh: list[Job] = []
     if not arguments.no_cache:

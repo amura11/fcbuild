@@ -33,5 +33,5 @@ use `build --no-cache` after changing those.
 
 ## Manifest and reproducibility
 
-`build/manifest.json` lists every output with its variant, parameters and SHA-256. STEP, IGES, 3MF
+`build/manifest.json` (or the path set by the `manifest:` config key) lists every output with its variant, parameters and SHA-256. STEP, IGES, 3MF
 and FCStd embed the time they were written, so only BREP, STL and OBJ are byte-identical between runs.

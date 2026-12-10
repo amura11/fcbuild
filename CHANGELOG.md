@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `manifest:` config key sets where `build` writes its manifest (default `build/manifest.json`).
 - Keys starting with `x-` are allowed at the top level and in `defaults`, builds and outputs, so
   shared settings can live in a YAML anchor (as in Docker Compose).
 

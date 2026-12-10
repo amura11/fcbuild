@@ -23,7 +23,7 @@ from fcbuild.cache import KEY_FIELD, job_key, relative_posix, sha256_of
 from fcbuild.plan import Job, Plan
 
 MANIFEST_VERSION = 1
-MANIFEST_RELATIVE_PATH = Path("build") / "manifest.json"
+MANIFEST_RELATIVE_PATH = Path("build") / "manifest.json"  # the default; see Config.manifest_file
 
 
 def _entry(

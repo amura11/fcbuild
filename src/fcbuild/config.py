@@ -61,7 +61,13 @@ class Config:
     path: Path
     requires: Requires
     builds: tuple[Build, ...]
+    manifest_path: Path | None = None
     warnings: tuple[ConfigProblem, ...] = field(default=())
+
+    @property
+    def manifest_file(self) -> Path:
+        """Where `build` writes its manifest (the `manifest:` key, else build/manifest.json)."""
+        return self.base_dir / (self.manifest_path or Path("build") / "manifest.json")
 
     @property
     def base_dir(self) -> Path:
@@ -129,6 +135,7 @@ def load_config(path: Path) -> Config:
         path=path,
         requires=Requires(raw_requires.get("fcbuild"), raw_requires.get("freecad")),
         builds=tuple(builds),
+        manifest_path=Path(data["manifest"]) if data.get("manifest") else None,
         warnings=tuple(problems),
     )
 

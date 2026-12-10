@@ -264,3 +264,9 @@ builds:
 
 def test_other_unknown_keys_still_rejected(tmp_path: Path) -> None:
     assert problems_of(tmp_path, MINIMAL + "y-extra: 1\n")
+
+
+def test_manifest_path_defaults_and_overrides(tmp_path: Path) -> None:
+    assert load(tmp_path, MINIMAL).manifest_file == tmp_path / "build" / "manifest.json"
+    config = load(tmp_path, MINIMAL + "manifest: out/state/manifest.json\n")
+    assert config.manifest_file == tmp_path / "out" / "state" / "manifest.json"

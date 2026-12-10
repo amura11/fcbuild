@@ -171,3 +171,12 @@ def _version() -> str:
     from fcbuild import __version__
 
     return __version__
+
+
+def test_manifest_path_can_be_configured(freecad: FreeCADInstall, project: Path) -> None:
+    text = (project / "fcbuild.yaml").read_text()
+    (project / "fcbuild.yaml").write_text("manifest: state/fcbuild-manifest.json\n" + text)
+    assert main(["build"]) == EXIT_OK
+    assert (project / "state" / "fcbuild-manifest.json").is_file()
+    assert not (project / "build" / "manifest.json").exists()
+    assert main(["build"]) == EXIT_OK  # the cache reads it back from the new place

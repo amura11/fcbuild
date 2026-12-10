@@ -16,6 +16,11 @@
     "requires": {
       "$ref": "#/definitions/requires"
     },
+    "manifest": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where build writes its manifest, relative to the config file (default build/manifest.json)."
+    },
     "defaults": {
       "$ref": "#/definitions/defaults"
     },
