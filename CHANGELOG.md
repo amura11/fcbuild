@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Keys starting with `x-` are allowed at the top level and in `defaults`, builds and outputs, so
+  shared settings can live in a YAML anchor (as in Docker Compose).
+
 ## 0.1.0
 
 First usable release; the config format (`version: 1`) may still change before 1.0.

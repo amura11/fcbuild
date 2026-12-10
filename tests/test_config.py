@@ -242,3 +242,25 @@ def test_schema_format_enum_matches_worker_exporters() -> None:
         "step", "stl", "3mf", "brep", "iges", "obj", "fcstd", "pdf", "png"}
     schema = json.loads((Path(__file__).parents[1] / "src/fcbuild/fcbuild.schema.json").read_text())
     assert schema["$schema"].startswith("http://json-schema.org/draft-07")
+
+
+def test_x_keys_allow_shared_anchors(tmp_path: Path) -> None:
+    config = load(tmp_path, """
+version: 1
+x-outputs: &outs {objects: [Body], formats: [step]}
+defaults:
+  x-note: free text
+builds:
+  a:
+    x-local: 1
+    source: a.FCStd
+    outputs: *outs
+  b:
+    source: b.FCStd
+    outputs: *outs
+""")
+    assert [build.name for build in config.builds] == ["a", "b"]
+
+
+def test_other_unknown_keys_still_rejected(tmp_path: Path) -> None:
+    assert problems_of(tmp_path, MINIMAL + "y-extra: 1\n")

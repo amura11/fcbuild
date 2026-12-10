@@ -67,6 +67,9 @@ builds:
 - **Format options** cascade: `defaults.formats`, then the build, then the output.
 - **`extends: <variant>`** starts a variant from another variant's values. Chains are allowed;
   cycles and unknown names are errors. To share parameters across builds, use YAML anchors.
+- **`x-` keys** are ignored at the top level, in `defaults`, in a
+  build or in an output, so an anchor can live in its own key:
+  `x-params: &params {Params.Width: 80}`.
 - **`expect: {solids: N}`** fails an export whose shape has a different solid count.
 - **`requires`** pins the tools; `verify` and `build` fail outside the ranges (`==1.1.*` works too).
 

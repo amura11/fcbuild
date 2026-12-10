@@ -104,6 +104,11 @@
         "formats": {
           "$ref": "#/definitions/formatOptions"
         }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension key: ignored by fcbuild; a place for shared YAML anchors."
+        }
       }
     },
     "variant": {
@@ -220,6 +225,11 @@
         "png": {
           "$ref": "#/definitions/pngOptions"
         }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension key: ignored by fcbuild; a place for shared YAML anchors."
+        }
       }
     },
     "build": {
@@ -266,6 +276,11 @@
         },
         "formats": {
           "$ref": "#/definitions/formatOptions"
+        }
+      },
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension key: ignored by fcbuild; a place for shared YAML anchors."
         }
       }
     },
@@ -323,6 +338,11 @@
         }
       },
       "description": "Render settings for png output: the object alone, fitted to the picture."
+    }
+  },
+  "patternProperties": {
+    "^x-": {
+      "description": "Extension key: ignored by fcbuild; a place for shared YAML anchors."
     }
   }
 }
